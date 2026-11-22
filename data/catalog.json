@@ -515,7 +515,25 @@
         "description": "Prebuilt from the EA Water Quality API by scripts/build-ea-data.mjs and refreshed weekly by a GitHub Action.",
         "apiUrl": "https://environment.data.gov.uk/water-quality",
         "samplingPointTypes": ["F6", "FZ", "FA", "CE", "FB", "FC"],
-        "excludePurposes": ["COMPLIANCE AUDIT", "OPERATOR DATA", "STATUTORY FAILURES"]
+        "excludePurposes": ["COMPLIANCE AUDIT", "OPERATOR DATA", "STATUTORY FAILURES"],
+        "samplingPointTypeNames": {
+          "F6": "Freshwater: rivers",
+          "FZ": "Freshwater: unspecified",
+          "FA": "Freshwater: lakes, ponds and reservoirs",
+          "FB": "Freshwater: river transfer",
+          "FC": "Freshwater: comparative inlet points",
+          "CE": "Saline water: estuarine sites, non-bathing and non-shellfish"
+        },
+        "notIncluded": [
+          "Sewage and trade discharges: treated effluent, storm overflows, crude sewage, process effluent, cooling water and site drainage",
+          "Groundwater: boreholes, landfill sites, springs and wells",
+          "Waste sites: landfill gas, leachate and monitoring boreholes",
+          "Pollution investigation points",
+          "Coastal waters: coastal sites, designated and other bathing beaches, shellfisheries",
+          "Other freshwater: canals, land drains and freshwater bathing waters",
+          "Miscellaneous: other discharges, fish and cress farms, sediments, minewater and fully unspecified sites"
+        ],
+        "excludePurposeNotes": "Samples taken for a compliance audit, as operator data or for statutory failures are left out: they check a permit or an incident, not the river."
       },
       "structure": {
         "type": "long_observations",

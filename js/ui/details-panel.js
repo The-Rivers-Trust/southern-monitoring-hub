@@ -49,7 +49,30 @@ function datasetCard({ dataset, mapping }, unknownText) {
   add("Unit", provenanceText(mapping.unit, mapping.unit.value, unknownText.unit));
   if (mapping.basis) add("Recorded as", provenanceText(mapping.basis, mapping.basis.value, unknownText.basis));
   card.append(facts);
+  const scope = coverageSection(dataset);
+  if (scope) card.append(scope);
   return card;
+}
+
+// What a dataset includes and leaves out, where its catalogue entry says
+// (the Environment Agency's sampling point types).
+function coverageSection(dataset) {
+  const source = dataset.source;
+  if (!source?.samplingPointTypeNames) return null;
+  const section = el("div", "datasetCoverage");
+  const list = (items) => {
+    const node = el("ul");
+    items.forEach((item) => node.append(el("li", null, item)));
+    return node;
+  };
+  section.append(
+    el("h4", null, "Sites included"),
+    list(Object.entries(source.samplingPointTypeNames).map(([code, name]) => `${name} (${code})`)),
+    el("h4", null, "Sites not included"),
+    list(source.notIncluded ?? []),
+  );
+  if (source.excludePurposeNotes) section.append(el("p", "note", source.excludePurposeNotes));
+  return section;
 }
 
 // The Legend panel. Returns a function to call with the reading counts

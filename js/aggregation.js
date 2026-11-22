@@ -134,11 +134,19 @@ export function countBySource(rows) {
   return [...counts].sort((a, b) => b[1] - a[1]);
 }
 
-// The Environment Agency sites behind some readings, most readings first.
+// The Environment Agency sites behind some readings, most readings first:
+// [name, count, sampling point ID].
 export function countEaSites(rows) {
-  const counts = new Map();
-  for (const { eaSiteName } of rows) if (eaSiteName) counts.set(eaSiteName, (counts.get(eaSiteName) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const sites = new Map();
+  for (const { eaSiteName, eaSiteId } of rows) {
+    if (!eaSiteName) continue;
+    const key = eaSiteId ?? eaSiteName;
+    const site = sites.get(key) ?? { name: eaSiteName, count: 0, id: eaSiteId ?? null };
+    site.count++;
+    sites.set(key, site);
+  }
+  return [...sites.values()].map((site) => [site.name, site.count, site.id])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
 function summarise(rows) {

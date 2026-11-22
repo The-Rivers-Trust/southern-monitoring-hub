@@ -17,7 +17,7 @@ import {
   summariseWaterbodies,
   toMercator,
 } from "../aggregation.js";
-import { PLACED_LAT_FIELD, PLACED_LON_FIELD, readingsFor, WATERBODY_FIELD, YEAR_FIELD } from "../data/readings-store.js";
+import { PLACED_LAT_FIELD, PLACED_LON_FIELD, readingsFor, SITE_ID_FIELD, WATERBODY_FIELD, YEAR_FIELD } from "../data/readings-store.js";
 import { estimateOf, isOnScale, mappedValue, stepIndex } from "../readings.js";
 import { BAND_COLOURS, NEUTRAL, markerRing } from "../palette.js";
 import { summarySourcesContent, summaryYearContent } from "./popup.js";
@@ -86,6 +86,7 @@ function summaryRows(loaded, sources, conventions, filters) {
         // Only the Environment Agency's sites are named in the summaries.
         siteName: graphic.attributes[source.dataset.fields.site] || null,
         eaSiteName: source.dataset.id === "environment_agency" ? graphic.attributes[source.dataset.fields.site] || null : null,
+        eaSiteId: source.dataset.id === "environment_agency" ? graphic.attributes[SITE_ID_FIELD] || null : null,
         waterbodyId: graphic.attributes[WATERBODY_FIELD],
         record: graphic,
         source,

@@ -32,7 +32,9 @@ function detailsTable(rows) {
   const table = el("table");
   for (const [label, value] of rows) {
     const row = el("tr");
-    row.append(el("th", null, label), el("td", null, value));
+    const cell = el("td");
+    cell.append(value instanceof Node ? value : document.createTextNode(String(value ?? "")));
+    row.append(el("th", null, label), cell);
     table.append(row);
   }
   return table;
@@ -78,11 +80,27 @@ function estimatesNote(summary, unitText) {
 // The Environment Agency's sites behind the readings: name and how many
 // readings, longest first, with the rest counted.
 const MAX_SITES_SHOWN = 12;
+const EA_SAMPLING_POINT_URL = "https://environment.data.gov.uk/water-quality/sampling-point/";
 function eaSiteRows(sites) {
   if (!sites?.length) return [];
-  const shown = sites.slice(0, MAX_SITES_SHOWN).map(([name, count]) => `${name} (${count})`);
-  if (sites.length > MAX_SITES_SHOWN) shown.push(`and ${sites.length - MAX_SITES_SHOWN} more`);
-  return [[sites.length === 1 ? "EA site" : `EA sites (${sites.length})`, shown.join(", ")]];
+  // Each site links to its page on the Environment Agency's water quality site.
+  const list = el("span");
+  sites.slice(0, MAX_SITES_SHOWN).forEach(([name, count, id], i) => {
+    if (i) list.append(", ");
+    if (id) {
+      const link = el("a", null, name);
+      link.href = `${EA_SAMPLING_POINT_URL}${encodeURIComponent(id)}`;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.title = `${id} on the Environment Agency's water quality site`;
+      list.append(link);
+    } else {
+      list.append(name);
+    }
+    list.append(` (${count})`);
+  });
+  if (sites.length > MAX_SITES_SHOWN) list.append(`, and ${sites.length - MAX_SITES_SHOWN} more`);
+  return [[sites.length === 1 ? "EA site" : `EA sites (${sites.length})`, list]];
 }
 
 // Section 1: where the readings come from.

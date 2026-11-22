@@ -23,6 +23,8 @@ export const WATERBODY_FIELD = "hub_waterbody";
 // boundary it counts at, so its hexagon is one the waterbody reaches.
 export const PLACED_LON_FIELD = "hub_placed_lon";
 export const PLACED_LAT_FIELD = "hub_placed_lat";
+// The Environment Agency's sampling point notation, such as SO-SSN0999.
+export const SITE_ID_FIELD = "hub_site_id";
 
 const SHARED_FIELDS = [
   { name: PARTNERSHIP_FIELD, alias: "CaBA partnership", type: "string" },
@@ -129,6 +131,7 @@ async function openFileDataset(dataset, Field) {
       { name: fields.date, alias: "Sampled", type: "date" },
       { name: fields.time, alias: "Time", type: "string" },
       { name: fields.site, alias: "Site", type: "string" },
+      { name: SITE_ID_FIELD, alias: "Site ID", type: "string" },
       ...metricFields,
       ...SHARED_FIELDS,
     ].map((field) => new Field(field)),
@@ -164,6 +167,7 @@ function appendYear(dataset, entry, file) {
           [fields.date]: Date.parse(`${time}:00Z`),
           [fields.time]: time.slice(11),
           [fields.site]: name,
+          [SITE_ID_FIELD]: notation,
           [YEAR_FIELD]: file.year,
           ...placementFor(entry, notation),
         },

@@ -62,3 +62,5 @@
 .rangesNoteTitle { font-weight: 600; }
 .rangesNote ul { margin: 0 0 4px; padding-inline-start: 16px; }
 .rangesNote li { margin-bottom: 2px; }
+
+.readingPopup td a { color: var(--calcite-color-text-link); }

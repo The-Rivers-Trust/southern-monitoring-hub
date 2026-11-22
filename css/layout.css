@@ -204,3 +204,8 @@ html[data-theme="light"] { --series-blue: #2a78d6; --series-orange: #eb6834; }
   .appBody--single .mapArea { height: 100%; }
   .mapStage .floatPanel { max-width: calc(100% - 16px); right: 8px; }
 }
+.datasetCoverage { font-size: 0.75rem; margin-top: var(--space-3); }
+.datasetCoverage h4 { color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; margin: var(--space-2) 0 var(--space-1); }
+.datasetCoverage ul { margin: 0; padding-left: 1.1rem; }
+.datasetCoverage li { margin-bottom: 2px; }
+.datasetCoverage .note { margin: var(--space-2) 0 0; }

@@ -287,6 +287,10 @@ function initViewSwitching() {
     if (viewpoint && target.ready && current === selected) target.viewpoint = viewpoint;
   });
   nav.addEventListener("pointerdown", () => nav.classList.add("pointerFocus"));
+  // Everywhere else too: no lasting focus box after a mouse click.
+  const root = document.documentElement;
+  document.addEventListener("pointerdown", () => root.classList.add("pointerFocus"), true);
+  document.addEventListener("keydown", (event) => { if (event.key === "Tab") root.classList.remove("pointerFocus"); }, true);
   nav.addEventListener("keydown", () => nav.classList.remove("pointerFocus"));
 }
 

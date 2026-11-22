@@ -5,7 +5,8 @@
   "scripts": {
     "start": "npx --yes http-server@14.1.1 . -p 8090 -c-1",
     "build:clip": "node scripts/build-clip-area.mjs",
-    "build:ea": "node scripts/build-ea-data.mjs"
+    "build:ea": "node scripts/build-ea-data.mjs",
+    "build:barriers": "node scripts/build-barriers.mjs"
   },
   "type": "module"
 }

@@ -114,6 +114,8 @@ export const SCORECARD = {
   actionNoneIsNoData: null, // true: no delivered interventions is "no data", not Bad
   visiblePollutionRateMax: null,
   habitatScoreMin: null,
+  barriersMax: null, // barriers per 10 km: High, Good, Moderate, Poor
+  barriers: null, // the minimum river length, from data/scorecard.json
   habitat: null, // MoRPh's window, coverage and superseding rules, from data/scorecard.json
 
   // The year the period drop-down offers, whole or by quarter.
@@ -132,6 +134,8 @@ export const SCORECARD_SOURCES = {
   nbsUrl: "https://services3.arcgis.com/Bb8lfThdhugyc4G3/ArcGIS/rest/services/NBS_Interventions_Public_Layer/FeatureServer/0",
   // Modular River Survey: one point per surveyed module (a 10-50 m
   // stretch), with its summary indices.
+  // River Obstacles: one point per mapped barrier.
+  barriersUrl: "https://services3.arcgis.com/Bb8lfThdhugyc4G3/arcgis/rest/services/River_Obstacles_Hub_-_Obstacles_Data_Public_View/FeatureServer/0",
   morphUrl: "https://services3.arcgis.com/Bb8lfThdhugyc4G3/arcgis/rest/services/MoRPh_Rivers_Citizen_Science/FeatureServer/0",
 };
 
@@ -143,6 +147,7 @@ export const SCORECARD_COLORS = {
   riverfly: "#2f9e44",
   nbs: "#e64dc4",
   morph: "#a0682f",
+  barriers: "#475569",
 };
 
 // Map symbols for the hub's own datasets in data/scorecard.json, by

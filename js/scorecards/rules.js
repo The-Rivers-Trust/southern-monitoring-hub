@@ -10,7 +10,7 @@ import { METRICS, SCORECARD } from "./config.js";
 const STEPS = ["high", "good", "moderate", "poor"];
 
 // The direction each rule is written for in ratings.js.
-const DIRECTIONS = { wildlife: "higher", invasives: "lower", invertebrates: "lower", action: "higher", visiblePollution: "lower", habitatCondition: "higher" };
+const DIRECTIONS = { wildlife: "higher", invasives: "lower", invertebrates: "lower", action: "higher", visiblePollution: "lower", habitatCondition: "higher", barriers: "lower" };
 
 // A number, or a fraction written as "1/20".
 function figure(value) {
@@ -66,6 +66,11 @@ export function useRules(scorecard) {
       pressures: measures.habitatCondition.pressures ?? {},
     };
     if (!Object.keys(SCORECARD.habitat.score).length) problems.push("habitatCondition: list the score's indices");
+  }
+  const barriers = measures.barriers?.rating;
+  if (barriers) {
+    SCORECARD.barriersMax = steps("barriers", barriers, problems);
+    SCORECARD.barriers = { minRiverKm: barriers.minRiverKm ?? 5, origins: barriers.origins ?? ["artificial"], leaveOutStatuses: barriers.leaveOutStatuses ?? [] };
   }
   const whenNone = measures.action.rating.whenNone ?? "bad";
   if (!["no data", "bad"].includes(whenNone)) problems.push('action: whenNone should be "no data" or "bad"');

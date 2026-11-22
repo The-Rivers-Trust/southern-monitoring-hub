@@ -236,6 +236,15 @@
       "sources": [
         {"dataset": "nbs_interventions", "name": "Nature-Based Solutions Interventions (NBS)", "fields": ["Status"], "values": "absolute"}
       ]
+    },
+    "barriers": {
+      "spoke": "Habitat and Naturalness",
+      "label": "Barriers",
+      "rating": {"measure": "artificial barriers per 10 km of river", "better": "lower", "high": 2.5, "good": 5, "moderate": 10, "poor": 15, "minRiverKm": 5, "origins": ["artificial"], "leaveOutStatuses": ["removed", "collapsed"]},
+      "about": "Counts the mapped artificial barriers in the waterbody (weirs, culverts, sluices, locks, dams, mills, fords and similar) and divides by the length of river in it. Natural obstacles, and barriers recorded as removed or collapsed, are left out; height is ignored because it is recorded for only about 4% of them. The bands are fixed, not recalculated: England averages about 7.5 barriers per 10 km (0.75 per km, Jones et al. 2019, after field correction), so Moderate is centred on that average; High is a third of it or less, Good two-thirds, Poor up to twice, and Bad is more than twice. Not limited to the period. Built by scripts/build-barriers.mjs into data/barriers.json.",
+      "sources": [
+        {"dataset": "river_obstacles", "name": "River Obstacles (Environment Agency / Rivers Trust)", "fields": ["obstacle_type", "origin", "status"], "values": "absolute"}
+      ]
     }
   }
 }

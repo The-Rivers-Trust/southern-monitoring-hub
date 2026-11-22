@@ -16,7 +16,7 @@ const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 const MEASURE_LABELS = {
   phosphate: "Orthophosphate", nitrate: "Nitrate", nitrite: "Nitrite", ammonia: "Ammonia", turbidity: "Turbidity",
   conductivity: "Conductivity", wildlife: "Wildlife", invasives: "Invasives", invertebrates: "Invertebrates", action: "Action",
-  visiblePollution: "Visible Pollution", habitatCondition: "Habitat",
+  visiblePollution: "Visible Pollution", habitatCondition: "Habitat", barriers: "Barriers",
 };
 
 // Built when used: the minimums come from data/scorecard.json.
@@ -44,6 +44,7 @@ const morphYearsText = () => {
   return `the ${plural(SCORECARD.habitat.withinYears, "year")} to ${end}`;
 };
 const HABITAT_SHORTFALL = () => `Fewer than ${plural(SCORECARD.habitat.minSubreaches, "subreach", "subreaches")}, and no subreach of ${SCORECARD.habitat.orModulesInOneSubreach} modules (a full MoRPh10) - not enough yet for a rating.`;
+const BARRIERS_SHORTFALL = () => `Under ${SCORECARD.barriers.minRiverKm} km of mapped river in the waterbody - too short to rate barrier density.`;
 const score = (value) => (value == null ? "-" : value.toFixed(1));
 
 // The Habitat measure's two tables, for the panel and the PDF.
@@ -164,6 +165,16 @@ export function subDetailLines(subKey, scorecard) {
     if (!habitat.rated) lines.push(HABITAT_SHORTFALL());
     return lines;
   }
+  if (subKey === "barriers") {
+    const barriers = scorecard.barriers;
+    if (!barriers) return ["Barrier data couldn't be loaded, so this isn't rated."];
+    const lines = [barriers.count
+      ? `${plural(barriers.count, "artificial barrier")} on ${barriers.riverKm.toFixed(1)} km of river: ${barriers.per10.toFixed(1)} per 10 km`
+      : `No mapped artificial barriers on ${barriers.riverKm.toFixed(1)} km of river`];
+    if (barriers.types.length) lines.push(`Types: ${barriers.types.map((t) => `${t.type.replaceAll("_", " ")} (${t.count})`).join(", ")}`);
+    if (!barriers.rated) lines.push(BARRIERS_SHORTFALL());
+    return lines;
+  }
   if (subKey === "action") {
     const lines = [`${plural(scorecard.actionDeliveredCount, "delivered Nature-Based Solutions intervention")} in this waterbody`];
     if (scorecard.actionDeliveredCount === 0 && SCORECARD.actionNoneIsNoData) lines.push("With none delivered, this isn't rated.");
@@ -229,6 +240,13 @@ export function subSourceLines(subKey, scorecard) {
       "Statistical measure: mean of the subreaches' habitat complexity scores",
       "Not limited to the period: the latest survey at each place counts"];
   }
+  if (subKey === "barriers") {
+    return ["Data source: River Obstacles (Environment Agency / Rivers Trust)",
+      `Data requirement: Min. ${SCORECARD.barriers.minRiverKm} km of river in the waterbody`,
+      "Statistical measure: artificial barriers per 10 km of river",
+      "Not limited to the period. Natural obstacles and removed or collapsed barriers are left out; height is ignored",
+      "Counts mapped barriers only: it doesn't show whether fish can pass them"];
+  }
   if (subKey === "action") {
     return ["Data source: Nature-Based Solutions Interventions (NBS)", "Data requirement: Status = Delivered, within the waterbody",
       "Statistical measure: count of delivered interventions", `Interventions: ${scorecard.actionDeliveredCount}`];
@@ -267,6 +285,9 @@ export function dataSourceRows(scorecard) {
     morphParts.push(`Invasives: ${plural(morphInvasives.sites, "subreach", "subreaches")}, ${plural(morphInvasives.surveys, "module")} in the period`);
   }
   if (morphParts.length) rows.push({ name: "Modular River Survey (MoRPh)", coverage: morphParts.join("; ") });
+  if (scorecard.barriers && (scorecard.barriers.count || scorecard.barriers.rated)) {
+    rows.push({ name: "River Obstacles", coverage: `${plural(scorecard.barriers.count, "barrier")}, ${scorecard.barriers.riverKm.toFixed(1)} km of river` });
+  }
   if (scorecard.sourcesOn?.action !== false && (scorecard.actionDeliveredCount || !SCORECARD.actionNoneIsNoData)) {
     rows.push({ name: "Nature-Based Solutions Interventions (NBS)", coverage: plural(scorecard.actionDeliveredCount, "delivered intervention") });
   }

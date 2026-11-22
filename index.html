@@ -169,8 +169,8 @@
       <div class="scorecardsMapColumn">
         <arcgis-map id="scorecardsMap">
           <arcgis-zoom slot="top-left"></arcgis-zoom>
-          <calcite-button id="scorecardGuideButton" slot="top-left" kind="neutral" scale="s" icon-start="information">Data and thresholds guide</calcite-button>
-          <calcite-button id="deselectWaterbody" slot="bottom-right" kind="neutral" scale="s" icon-start="x" hidden>Deselect water body</calcite-button>
+          <calcite-action id="scorecardGuideButton" class="mapAction" slot="top-left" icon="information" text="Data and thresholds guide" title="Data and thresholds guide"></calcite-action>
+          <calcite-action id="deselectWaterbody" class="mapAction" slot="bottom-right" icon="x" text="Deselect water body" title="Deselect water body" hidden></calcite-action>
           <arcgis-scale-bar slot="bottom-left" unit="metric"></arcgis-scale-bar>
         </arcgis-map>
         <p class="mapHint" id="scorecardsHint">Click a waterbody to see its scorecard</p>

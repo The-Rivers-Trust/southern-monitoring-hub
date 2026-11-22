@@ -5,6 +5,10 @@ html, body { height: 100%; margin: 0; }
 .viewTabs { background: var(--surface-1); border-bottom: 1px solid var(--border); flex: 0 0 auto; padding-inline: var(--space-4); }
 /* No focus box after a mouse click; keyboard users still see it. */
 .viewTabs.pointerFocus { --calcite-color-focus: transparent; }
+/* The same everywhere: after any mouse click, no focus box on whatever took
+   focus (set on <html> by main.js). A Tab key press brings it back. */
+html.pointerFocus { --calcite-color-focus: transparent; --arcgis-internal-view-color-focus: transparent; }
+html.pointerFocus :focus { outline: none; }
 .views { flex: 1; min-height: 0; position: relative; }
 .view { inset: 0; position: absolute; }
 .view[hidden] { display: none; }

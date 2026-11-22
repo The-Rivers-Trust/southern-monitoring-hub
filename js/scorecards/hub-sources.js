@@ -12,7 +12,7 @@ import { PLACED_LON_FIELD, readingsFor, WATERBODY_FIELD } from "../data/readings
 import { estimateOf, mappedValue } from "../readings.js";
 import { isWithinDateRange } from "./date-range.js";
 
-export const BUILT_IN = new Set(["national_river_survey", "riverfly", "nbs_interventions", "morph"]);
+export const BUILT_IN = new Set(["national_river_survey", "riverfly", "nbs_interventions", "morph", "river_obstacles"]);
 const VALUE_TYPES = ["absolute", "range", "mixed", "flags", "keywords", "extent"];
 // Measures counted from survey observations, not a determinand.
 export const SIGN_TYPES = ["flags", "keywords"];

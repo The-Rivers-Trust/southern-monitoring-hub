@@ -20,6 +20,7 @@ import { getLayer, queryAll } from "./nrs-service.js";
 import { escapeSql, sqlTimestamp } from "./format.js";
 import * as ratings from "./ratings.js";
 import { morphFor, morphInvasivesFor } from "./morph.js";
+import { barriersFor } from "./barriers.js";
 import { BUILT_IN, allSources, isSourceOn, sourceReadings, sourceSurveys, switchedOffNames, usesSource } from "./hub-sources.js";
 
 const NUTRIENTS = ["phosphate", "nitrate", "nitrite", "ammonia", "turbidity", "conductivity"];
@@ -123,11 +124,12 @@ export async function computeScorecard(waterBodyId, geometry) {
   const morphOn = usesSource("habitatCondition", "morph");
   const listed = (key, dataset) => allSources(key).some((source) => source.dataset === dataset);
   const morphInvasivesSource = allSources("invasives").find((source) => source.dataset === "morph");
-  const [riverfly, actionDeliveredCount, morph, morphInvasives] = await Promise.all([
+  const [riverfly, actionDeliveredCount, morph, morphInvasives, barriers] = await Promise.all([
     listed("invertebrates", "riverfly") ? queryRiverfly(geometry) : { samples: 0, breaches: 0, sites: 0 },
     listed("action", "nbs_interventions") ? queryNbsCount(geometry) : 0,
     listed("habitatCondition", "morph") && SCORECARD.habitat ? morphFor(waterBodyId, geometry) : null,
     morphInvasivesSource ? morphInvasivesFor(waterBodyId, geometry, morphInvasivesSource.signs ?? {}) : null,
+    SCORECARD.barriersMax ? barriersFor(waterBodyId) : null,
   ]);
 
   const obs = data.observations.filter((o) => isWithinDateRange(o.time_of_observation));
@@ -311,6 +313,9 @@ export async function computeScorecard(waterBodyId, geometry) {
     // MoRPh's current habitat picture (morph.js), while it's switched on.
     habitat: morphOn ? morph : null,
     habitatRank: morphOn && morph?.rated ? ratings.habitatRank(morph.score) : null,
+    // Mapped artificial barriers and river length (barriers.js).
+    barriers,
+    barriersRank: barriers?.rated ? ratings.barriersRank(barriers.per10) : null,
     // Which sources feed which measures, after the sources panel.
     sourcesOn: { invasives: invasivesOn, invertebrates: riverflyOn, action: nbsOn, habitatCondition: morphOn },
     // measure key -> the datasets with data here in the period, switched

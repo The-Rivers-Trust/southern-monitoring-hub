@@ -5,23 +5,22 @@
 // there is data for it. A slot with nothing to show says so in grey.
 //
 //   Page 1 - the headline: the title and overall rating, the wheel beside a
-//            map, the eight themes' ratings, the six nutrient charts, and
-//            the data sources.
+//            map, the data sources, and the six nutrient charts.
 //   Page 2 - the evidence: a card for each measure (visible pollution,
-//            wildlife, riverfly, invasives, action), the habitat card and
-//            its subreaches, notes, and a strip for themes not yet assessed.
+//            wildlife, riverfly, invasives, action, barriers), the habitat card
+//            and its subreaches, notes, and a strip for themes not yet assessed.
 //
 // Lists that vary in length are cut to a fixed number of rows ("and 3
 // more" for the rest), so nothing can push a slot out of place. If a slot
 // ever overflowed, a warning goes to the console.
 // =====================================================================
 
-import { CATCHMENT_HEALTH_SPOKES, INVASIVE_PLANT_FIELDS, RATING_BANDS, SCORECARD } from "./config.js";
+import { CATCHMENT_HEALTH_SPOKES, HUB_SOURCE_SYMBOLS, INVASIVE_PLANT_FIELDS, RATING_BANDS, SCORECARD, SCORECARD_COLORS } from "./config.js";
 import { getMetric } from "./metrics.js";
 import { bandForRank, catchmentHealthRanks, themeRank, catchmentHealthOverallRank } from "./ratings.js";
 import { catchmentHealthWheelImage } from "./charts/wheels.js";
 import { barChartImage } from "./charts/bar-chart.js";
-import { dataSourceRows, habitatSubreachRows } from "./scorecard-text.js";
+import { dataSourceRows } from "./scorecard-text.js";
 import { formatNumber } from "./format.js";
 import { rect, text, rgb } from "./pdf-common.js";
 import { CONTENT_W, MAP_GAP, MAP_W, PAGE, ROW_H, WHEEL_W } from "./pdf-layout.js";
@@ -39,21 +38,23 @@ const COLOR = {
   seen: "#d55181",
 };
 const CADENCE = { day: "daily", week: "weekly", month: "monthly" };
-// Chart height / width of one nutrient chart.
-const CHART_ASPECT = 0.34;
+// Chart height / width of one nutrient chart: they fill the rest of page 1.
+const CHART_ASPECT = 0.62;
 // How many rows each variable list gets.
 const SIGN_ROWS = 4;
-const SUBREACH_ROWS = 6;
-// The data sources always listed, in this order, with the name shown for each.
+// The data sources always listed, in this order, with the name shown for each and
+// the symbol it has on the map. Only sources that feed a measure in
+// data/scorecard.json belong here; add a source when it is wired in.
+const dot = (color) => ({ style: "circle", color, outline: "#ffffff" });
 const SOURCE_SLOTS = [
-  ["National River Survey", "National River Survey"],
-  ["FreshWater Watch", "FreshWater Watch"],
-  ["Angling Trust WQMN", "Angling Trust WQMN"],
-  ["River Guardians", "River Guardians"],
-  ["Environment Agency", "Environment Agency"],
-  ["Riverfly", "Riverfly"],
-  ["Modular River Survey (MoRPh)", "MoRPh"],
-  ["Nature-Based Solutions Interventions (NBS)", "Nature-Based Solutions"],
+  ["National River Survey", "National River Survey", dot(SCORECARD_COLORS.site)],
+  ["FreshWater Watch", "FreshWater Watch", HUB_SOURCE_SYMBOLS.global_data_set],
+  ["Angling Trust WQMN", "Angling Trust WQMN", HUB_SOURCE_SYMBOLS.angling_trust_wqmn],
+  ["River Guardians", "River Guardians", HUB_SOURCE_SYMBOLS.river_guardians],
+  ["Riverfly", "Riverfly", dot(SCORECARD_COLORS.riverfly)],
+  ["Modular River Survey (MoRPh)", "MoRPh", dot(SCORECARD_COLORS.morph)],
+  ["Nature-Based Solutions Interventions (NBS)", "Nature-Based Solutions", dot(SCORECARD_COLORS.nbs)],
+  ["River Obstacles", "River Obstacles (barriers)", { style: "square", color: SCORECARD_COLORS.barriers, outline: "#ffffff" }],
 ];
 
 // ---- Small drawing helpers ----
@@ -110,6 +111,25 @@ function wrap(doc, value, width, fontSize, style = "normal") {
 // Line height in mm for a font size in pt.
 const lineH = (fontSize) => fontSize * 0.42;
 
+// One map symbol (circle, square, diamond, triangle or cross) centred on
+// cx, cy, as the map draws it. active false draws it hollow and grey.
+function mapSymbol(doc, spec, cx, cy, active) {
+  const r = 1.5;
+  const fill = active ? spec.color : "#ffffff";
+  const line = active ? spec.outline : COLOR.noData;
+  doc.setFillColor(...rgb(fill));
+  doc.setDrawColor(...rgb(line));
+  doc.setLineWidth(0.3);
+  if (spec.style === "square") doc.rect(cx - r * 0.9, cy - r * 0.9, r * 1.8, r * 1.8, "FD");
+  else if (spec.style === "diamond") doc.lines([[r * 1.2, r * 1.2], [-r * 1.2, r * 1.2], [-r * 1.2, -r * 1.2]], cx, cy - r * 1.2, [1, 1], "FD", true);
+  else if (spec.style === "triangle") doc.triangle(cx, cy - r * 1.15, cx + r * 1.1, cy + r * 0.95, cx - r * 1.1, cy + r * 0.95, "FD");
+  else if (spec.style === "x") {
+    doc.setLineWidth(0.5);
+    doc.line(cx - r, cy - r, cx + r, cy + r);
+    doc.line(cx - r, cy + r, cx + r, cy - r);
+  } else doc.circle(cx, cy, r, "FD");
+}
+
 // A line of grey text for a slot with nothing in it.
 function noData(doc, words, x, y) {
   text(doc, words, x, y, { fontSize: 7, italic: true, color: COLOR.muted });
@@ -143,13 +163,6 @@ function barRow(doc, x, y, w, { label, fraction, value }, labelShare = 0.5) {
 }
 
 // ---- Data ----
-
-function themeSummaries(ranks) {
-  return CATCHMENT_HEALTH_SPOKES.map((spoke) => {
-    if (!spoke.wired) return { spoke, band: null, wired: false };
-    return { spoke, band: bandForRank(themeRank(spoke, ranks)), wired: true };
-  });
-}
 
 const percent = (fraction) => `${Math.round(100 * fraction)}%`;
 
@@ -195,18 +208,33 @@ export function buildCatchmentHealthPdf(JsPDF, { waterbodyName, waterBodyId, sco
   }
   y += ROW_H + 7;
 
-  // Theme ratings: eight fixed slots, four across.
-  sectionHeading(doc, "Theme ratings", y);
+  // Data sources: eight fixed slots, two columns, each with its map symbol.
+  sectionHeading(doc, "Data sources", y);
   y += 5;
-  const themeCellW = CONTENT_W / 4;
-  themeSummaries(ranks).forEach((row, i) => {
-    const x = M + (i % 4) * themeCellW;
-    const top = y + Math.floor(i / 4) * 11;
-    text(doc, fit(doc, row.spoke.label, themeCellW - 3, 8, row.wired ? "bold" : "normal"), x, top + 3.5, { fontSize: 8, bold: row.wired, color: row.wired ? COLOR.ink : COLOR.muted });
-    if (row.wired) ratingMark(doc, row.band, x, top + 8, { fontSize: 7.5 });
-    else text(doc, "Not yet assessed", x, top + 8, { fontSize: 7, italic: true, color: COLOR.muted });
+  const rows = dataSourceRows(scorecard);
+  const rowFor = (name) => rows.find((row) => row.name === name) ?? rows.find((row) => row.name === `${name} (switched off)`);
+  const colW = (CONTENT_W - 6) / 2;
+  SOURCE_SLOTS.forEach(([name, shown, spec], i) => {
+    const x = M + (i % 2) * (colW + 6);
+    const top = y + Math.floor(i / 2) * 6.2;
+    const row = rowFor(name);
+    const off = row?.name.endsWith("(switched off)");
+    let coverage = row?.coverage ?? "";
+    if (name.startsWith("Modular River Survey") && scorecard.habitat?.modules.length) {
+      coverage = `${plural(scorecard.habitat.subreaches.length, "subreach", "subreaches")}, ${plural(scorecard.habitat.modules.length, "module")}`;
+    }
+    const active = !!row && !off;
+    mapSymbol(doc, spec, x + 2, top + 2.9, active);
+    text(doc, shown, x + 5.5, top + 4, { fontSize: 7.5, bold: active, color: active ? COLOR.ink : COLOR.muted });
+    doc.setFont("helvetica", active ? "bold" : "normal");
+    doc.setFontSize(7.5);
+    const nameEnd = 5.5 + doc.getTextWidth(shown);
+    const words = row ? (off ? "Switched off" : coverage) : "No data in this period";
+    text(doc, fit(doc, words, colW - nameEnd - 3, 7), x + colW, top + 4, { fontSize: 7, color: active ? COLOR.body : COLOR.muted, italic: !row || off, align: "right" });
+    rule(doc, top + 5.4, x, colW);
   });
-  y += 22 + 7;
+  y += 4 * 6.2;
+  y += 7;
 
   // Nutrients and sediment: six charts, three across.
   const nutrients = CATCHMENT_HEALTH_SPOKES.find((spoke) => spoke.key === "nutrients");
@@ -238,29 +266,6 @@ export function buildCatchmentHealthPdf(JsPDF, { waterbodyName, waterBodyId, sco
   y += 2 * cellH + 3 + 4;
   const cadence = CADENCE[granularity] ?? "monthly";
   text(doc, `Bars are ${cadence} averages across every site and source, over the rating bands.`, M, y, { fontSize: 6.8, italic: true, color: COLOR.muted });
-  y += 7;
-
-  // Data sources: eight fixed slots, two columns.
-  sectionHeading(doc, "Data sources", y);
-  y += 5;
-  const rows = dataSourceRows(scorecard);
-  const rowFor = (name) => rows.find((row) => row.name === name) ?? rows.find((row) => row.name === `${name} (switched off)`);
-  const colW = (CONTENT_W - 6) / 2;
-  SOURCE_SLOTS.forEach(([name, shown], i) => {
-    const x = M + (i % 2) * (colW + 6);
-    const top = y + Math.floor(i / 2) * 6.2;
-    const row = rowFor(name);
-    const off = row?.name.endsWith("(switched off)");
-    let coverage = row?.coverage ?? "";
-    if (name.startsWith("Modular River Survey") && scorecard.habitat?.modules.length) {
-      coverage = `${plural(scorecard.habitat.subreaches.length, "subreach", "subreaches")}, ${plural(scorecard.habitat.modules.length, "module")}`;
-    }
-    text(doc, shown, x, top + 4, { fontSize: 7.5, bold: !!row && !off, color: row && !off ? COLOR.ink : COLOR.muted });
-    const words = row ? (off ? "Switched off" : coverage) : "No data in this period";
-    text(doc, fit(doc, words, colW - 36, 7), x + colW, top + 4, { fontSize: 7, color: row && !off ? COLOR.body : COLOR.muted, italic: !row || off, align: "right" });
-    rule(doc, top + 5.4, x, colW);
-  });
-  y += 4 * 6.2;
   warn("page 1", y);
 
   // ================= Page 2: the evidence =================
@@ -381,65 +386,67 @@ export function buildCatchmentHealthPdf(JsPDF, { waterbodyName, waterBodyId, sco
   {
     const x = cardX(2);
     card(doc, x, y, cardW, 44, "Not yet assessed", null, { dashed: true });
-    ["E. coli", "Barriers"].forEach((label, i) => text(doc, label, x + 2.5, y + 12 + i * 4.5, { fontSize: 7.5, color: COLOR.muted }));
+    text(doc, "E. coli", x + 2.5, y + 12, { fontSize: 7.5, color: COLOR.muted });
     noData(doc, "Reserved for future measures", x + 2.5, y + 41.5);
   }
   y += 48;
 
-  // ---- Habitat ----
+  // ---- Habitat and barriers ----
   sectionHeading(doc, "Habitat and naturalness", y, bandForRank(themeRank(CATCHMENT_HEALTH_SPOKES.find((spoke) => spoke.key === "habitat"), ranks)));
   y += 6;
   const habitat = scorecard.habitat;
-  card(doc, M, y, CONTENT_W, 36, "Habitat", bandForRank(ranks.habitatCondition));
+  const habitatW = 106;
+  card(doc, M, y, habitatW, 36, "Habitat", bandForRank(ranks.habitatCondition));
   if (!habitat?.subreaches.length) {
     // Kept inside the left column, beside the index slots.
     const words = habitat ? "No MoRPh habitat surveys in the five years to the period's end" : "The Modular River Survey could not be loaded";
-    wrap(doc, words, 46, 7, "italic").slice(0, 4).forEach((line, i) => noData(doc, line, M + 2.5, y + 12 + i * 3.4));
+    wrap(doc, words, 44, 7, "italic").slice(0, 4).forEach((line, i) => noData(doc, line, M + 2.5, y + 12 + i * 3.4));
   } else {
     text(doc, `${habitat.score == null ? "-" : habitat.score.toFixed(1)}`, M + 2.5, y + 20, { fontSize: 20, bold: true, color: COLOR.ink });
     text(doc, "out of 10", M + 22, y + 20, { fontSize: 7, color: COLOR.muted });
     text(doc, `${plural(habitat.subreaches.length, "subreach", "subreaches")}`, M + 2.5, y + 26, { fontSize: 7, color: COLOR.body });
     text(doc, `${plural(habitat.modules.length, "module")}, latest surveys`, M + 2.5, y + 29.6, { fontSize: 7, color: COLOR.body });
   }
-  // The indices: what is in the score, then the pressures beside it.
-  const bars = (list, x, title) => {
-    text(doc, title, x, y + 10.5, { fontSize: 6.8, bold: true, color: COLOR.muted });
-    for (let r = 0; r < 4; r++) {
-      const part = list[r];
-      barRow(doc, x, y + 15 + r * 4.6, 56, part
-        ? { label: part.label, fraction: part.value == null ? 0 : part.value / 10, value: part.value == null ? "-" : part.value.toFixed(1) }
-        : { label: "", fraction: null }, 0.62);
+  // The three indices in the score. (The pressures shown beside them in the
+  // scorecard panel aren't scored, so they aren't repeated here.)
+  text(doc, "In the score (higher is better)", M + 50, y + 10.5, { fontSize: 6.8, bold: true, color: COLOR.muted });
+  for (let r = 0; r < 4; r++) {
+    const part = (habitat?.components ?? [])[r];
+    barRow(doc, M + 50, y + 15 + r * 4.6, 52, part
+      ? { label: part.label, fraction: part.value == null ? 0 : part.value / 10, value: part.value == null ? "-" : part.value.toFixed(1) }
+      : { label: "", fraction: null }, 0.62);
+  }
+
+  // Barriers: mapped artificial barriers per 10 km of river.
+  {
+    const x = M + habitatW + 4;
+    const w = CONTENT_W - habitatW - 4;
+    const inside = w - 5;
+    card(doc, x, y, w, 36, "Barriers", bandForRank(ranks.barriers));
+    const barriers = scorecard.barriers;
+    if (!barriers) {
+      noData(doc, "Barrier data could not be loaded", x + 2.5, y + 11);
+    } else {
+      text(doc, barriers.per10 == null ? "-" : barriers.per10.toFixed(1), x + 2.5, y + 19, { fontSize: 20, bold: true, color: COLOR.ink });
+      text(doc, "per 10 km of river", x + 2.5 + (barriers.per10 >= 10 ? 21 : 15), y + 19, { fontSize: 7, color: COLOR.muted });
+      text(doc, fit(doc, `${plural(barriers.count, "artificial barrier")} on ${barriers.riverKm.toFixed(1)} km`, inside, 7), x + 2.5, y + 25, { fontSize: 7, color: COLOR.body });
+      const types = barriers.types.slice(0, 3).map((item) => `${item.type.replaceAll("_", " ")} ${item.count}`).join(" · ");
+      if (types) text(doc, fit(doc, types, inside, 6.8), x + 2.5, y + 29, { fontSize: 6.8, color: COLOR.muted });
+      if (!barriers.rated) noData(doc, `Not rated: under ${SCORECARD.barriers.minRiverKm} km of river`, x + 2.5, y + 33.5);
     }
-  };
-  bars(habitat?.components ?? [], M + 52, "In the score (higher is better)");
-  bars(habitat?.pressures ?? [], M + 113, "Pressures, not scored (lower is better)");
+  }
   y += 40;
 
-  // Subreaches: a fixed six rows.
-  const columns = { name: 0, date: 88, type: 110, modules: 142, score: 160 };
-  [["Subreach", columns.name], ["Surveyed", columns.date], ["Type", columns.type], ["Modules", columns.modules], ["Score", columns.score]]
-    .forEach(([label, x]) => text(doc, label, M + x, y, { fontSize: 7, bold: true, color: COLOR.muted }));
-  y += 1.5;
-  const subreaches = habitatSubreachRows(scorecard);
-  for (let r = 0; r < SUBREACH_ROWS; r++) {
-    rule(doc, y);
-    const row = subreaches[r];
-    const baseline = y + 3.8;
-    if (row) {
-      text(doc, fit(doc, row.name, 84, 7.5), M + columns.name, baseline, { fontSize: 7.5, color: COLOR.ink });
-      text(doc, row.date, M + columns.date, baseline, { fontSize: 7.5, color: COLOR.body });
-      text(doc, fit(doc, row.surveyType, 30, 7.5), M + columns.type, baseline, { fontSize: 7.5, color: COLOR.body });
-      text(doc, row.modules, M + columns.modules, baseline, { fontSize: 7.5, color: COLOR.body });
-      text(doc, row.score, M + columns.score, baseline, { fontSize: 7.5, color: COLOR.body });
-    } else if (r === 0) {
-      noData(doc, "No subreaches surveyed", M, baseline);
-    }
-    y += 5;
-  }
-  rule(doc, y);
-  const more = subreaches.length - SUBREACH_ROWS;
-  text(doc, more > 0 ? `and ${more} more subreach${more === 1 ? "" : "es"}` : "The latest survey at each place; an earlier module is left out where the same place was surveyed again.", M, y + 4, { fontSize: 6.8, italic: true, color: COLOR.muted });
-  y += 11;
+  // Themes not yet assessed: a reserved card each.
+  sectionHeading(doc, "Themes not yet assessed", y);
+  y += 6;
+  CATCHMENT_HEALTH_SPOKES.filter((spoke) => !spoke.wired).forEach((spoke, i) => {
+    const x = cardX(i);
+    card(doc, x, y, cardW, 28, spoke.label, null, { dashed: true });
+    spoke.subs.forEach((sub, r) => text(doc, sub.label, x + 2.5, y + 11 + r * 4.2, { fontSize: 7.5, color: COLOR.muted }));
+    noData(doc, "Not yet assessed", x + 2.5, y + 25);
+  });
+  y += 32;
 
   // ---- Notes and method ----
   sectionHeading(doc, "Notes and method", y);
@@ -447,8 +454,8 @@ export function buildCatchmentHealthPdf(JsPDF, { waterbodyName, waterBodyId, sco
   const notes = [
     "Each measure is rated High, Good, Moderate, Poor or Bad against thresholds set in the scorecard settings; a measure without enough data is left unrated and does not count towards its theme.",
     "A survey can show more than one pollution sign or record more than one species, so the rows can add up to more than the surveys.",
-    "Habitat is not limited to the period: the latest MoRPh survey at each place in the last five years counts.",
-    "The wheel's centre is the average of the wired themes; themes not yet assessed are greyed on page 1.",
+    "Habitat is not limited to the period: the latest MoRPh survey at each place in the last five years counts. Barriers are the artificial barriers mapped now, per 10 km of river; a minimum, since not all barriers are mapped.",
+    "The wheel's centre is the average of the wired themes; themes not yet assessed are greyed on the wheel.",
   ];
   notes.forEach((note) => {
     const lines = wrap(doc, note, CONTENT_W - 4, 7);
@@ -458,16 +465,6 @@ export function buildCatchmentHealthPdf(JsPDF, { waterbodyName, waterBodyId, sco
   });
   y += 3;
 
-  // ---- Themes not yet assessed: a reserved strip ----
-  const pending = CATCHMENT_HEALTH_SPOKES.filter((spoke) => !spoke.wired).map((spoke) => spoke.label);
-  doc.setDrawColor(...rgb(COLOR.noData));
-  doc.setLineWidth(0.25);
-  doc.setLineDashPattern([1.2, 1.2], 0);
-  doc.roundedRect(M, y, CONTENT_W, 12, 1, 1, "S");
-  doc.setLineDashPattern([], 0);
-  text(doc, "Themes not yet assessed", M + 2.5, y + 4.8, { fontSize: 7.5, bold: true, color: COLOR.muted });
-  text(doc, fit(doc, pending.join(" · "), CONTENT_W - 5, 7.5), M + 2.5, y + 9.2, { fontSize: 7.5, color: COLOR.muted });
-  y += 12;
   warn("page 2", y);
 
   // Footer on both pages.

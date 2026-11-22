@@ -22,7 +22,7 @@ import { getMetric, useCatalog } from "./metrics.js";
 import { getTheme, onThemeChange } from "../theme.js";
 import { createFlowLayer, flowGraphic } from "../map/river-network.js";
 import { dateRangeDescription, initDateRange, onDateRangeChange } from "./date-range.js";
-import { fetchEquipment, getLayer } from "./nrs-service.js";
+import { fetchEquipment, getLayer, queryAll } from "./nrs-service.js";
 import { computeScorecard, RIVERFLY_ASSESSED, riverflyWhere } from "./waterbody-data.js";
 import { bandForRank, catchmentHealthRanks, catchmentHealthOverallRank } from "./ratings.js";
 import { BREAKDOWNS, breakdownRows, habitatPartRows, habitatSubreachRows, isSignsLine, subDetailLines, subSourceLines } from "./scorecard-text.js";
@@ -54,10 +54,10 @@ const state = {
   equipmentRanges: {},
   selected: null, // { attrs, geometry } of the selected waterbody
   scorecard: null,
-  requests: { scorecard: 0, riverfly: 0, rivers: 0, nbs: 0, hubSites: 0, morph: 0 },
+  requests: { scorecard: 0, riverfly: 0, rivers: 0, nbs: 0, hubSites: 0, morph: 0, barriers: 0 },
   healthSelectedPath: null,
   // What's drawn for the selected waterbody, for the map key.
-  shown: { sites: 0, riverfly: 0, outfalls: 0, nbs: 0, morph: 0, hub: [] },
+  shown: { sites: 0, riverfly: 0, outfalls: 0, nbs: 0, morph: 0, barriers: 0, hub: [] },
 };
 
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -159,6 +159,7 @@ export async function initScorecardsTab(els, { catalog, area, waterbodies, partn
   });
   L.nbs = new GraphicsLayer({ title: "Nature-Based Solutions (delivered)" });
   L.morph = new GraphicsLayer({ title: "MoRPh habitat surveys" });
+  L.barriers = new GraphicsLayer({ title: "Artificial barriers" });
   L.hubSites = new GraphicsLayer({ title: "Monitoring sites (data/scorecard.json)" });
   L.sites = new FeatureLayer({
     url: NRS.locationsUrl,
@@ -169,7 +170,7 @@ export async function initScorecardsTab(els, { catalog, area, waterbodies, partn
     title: "Survey sites",
   });
   // Sites always on top - they're the point of the map.
-  mapEl.map.addMany([L.waterbodies, L.highlight, L.rivers, L.flow, L.pollution, L.morph, L.riverfly, L.nbs, L.hubSites, L.sites].filter(Boolean));
+  mapEl.map.addMany([L.waterbodies, L.highlight, L.rivers, L.flow, L.pollution, L.barriers, L.morph, L.riverfly, L.nbs, L.hubSites, L.sites].filter(Boolean));
 
   mapEl.addEventListener("arcgisViewClick", (event) => handleMapClick(event.detail));
   els.deselectEl.addEventListener("click", deselect);
@@ -305,7 +306,7 @@ function selectWaterbody(attrs) {
   const waterbody = state.waterbodies.get(attrs.water_body_id);
   state.selected = { attrs, geometry: waterbody.geometry };
   state.scorecard = null;
-  state.shown = { sites: 0, riverfly: 0, outfalls: 0, nbs: 0, morph: 0, hub: [] };
+  state.shown = { sites: 0, riverfly: 0, outfalls: 0, nbs: 0, morph: 0, barriers: 0, hub: [] };
   els.health.panelEl.hidden = false;
   els.health.panelEl.closed = false;
   els.sourcesEl.hidden = false;
@@ -327,7 +328,7 @@ function deselect() {
   const { els, layers } = state;
   state.selected = null;
   state.scorecard = null;
-  state.shown = { sites: 0, riverfly: 0, outfalls: 0, nbs: 0, morph: 0, hub: [] };
+  state.shown = { sites: 0, riverfly: 0, outfalls: 0, nbs: 0, morph: 0, barriers: 0, hub: [] };
   renderKey();
   Object.keys(state.requests).forEach((k) => { state.requests[k]++; });
   els.health.panelEl.hidden = true;
@@ -404,6 +405,7 @@ function renderKey() {
   for (const source of shown.hub) row(markerSvg(HUB_SOURCE_SYMBOLS[source.dataset] ?? HUB_SOURCE_SYMBOLS.fallback), `${source.name} sites`);
   if (shown.riverfly) row(markerSvg({ style: "circle", color: SCORECARD_COLORS.riverfly, outline: "#ffffff", size: 7 }), "Riverfly samples");
   if (shown.morph) row(markerSvg({ style: "circle", color: SCORECARD_COLORS.morph, outline: "#ffffff", size: 7 }), "MoRPh habitat survey modules");
+  if (shown.barriers) row(markerSvg({ style: "square", color: SCORECARD_COLORS.barriers, outline: "#ffffff", size: 7 }), "Artificial barriers");
   if (shown.nbs) row(markerSvg({ style: "circle", color: SCORECARD_COLORS.nbs, outline: "#ffffff", size: 8 }), "Delivered NBS interventions");
   if (shown.outfalls) row(`<span class="mapKeyGlyph" aria-hidden="true">${STORM_OVERFLOW_GLYPH}</span>`, "Storm overflow outfalls (2025)");
   keyEl.innerHTML = rows.length ? `<ul>${rows.join("")}</ul>` : "";
@@ -416,6 +418,7 @@ function applyGeometryLayers() {
   applyClippedRivers();
   applyNbsPoints();
   applyMorphPoints();
+  applyBarrierPoints();
 }
 
 // Confirmed breaches and clean samples inside the polygon, in range. No
@@ -571,6 +574,48 @@ async function applyMorphPoints() {
         + `<br>${Object.entries(fields).map(([field, label]) => `${escapeHtml(label)}: ${module[field] == null ? "-" : Number(module[field]).toFixed(1)}`).join("<br>")}`,
     },
   })));
+}
+
+// The artificial barriers counted for the Barriers measure, as slate
+// squares. The same rules as scripts/build-barriers.mjs (data/scorecard.json).
+async function applyBarrierPoints() {
+  const layer = state.layers.barriers;
+  const request = ++state.requests.barriers;
+  layer.removeAll();
+  if (!state.selected || !SCORECARD.barriers) {
+    countForKey("barriers", 0);
+    return;
+  }
+  try {
+    const { origins, leaveOutStatuses } = SCORECARD.barriers;
+    const list = (values) => values.map((value) => `'${escapeSql(value)}'`).join(", ");
+    const where = `origin IN (${list(origins)})` + (leaveOutStatuses.length ? ` AND (status IS NULL OR status NOT IN (${list(leaveOutStatuses)}))` : "");
+    const source = await getLayer(SCORECARD_SOURCES.barriersUrl);
+    const features = await queryAll(source, {
+      where,
+      geometry: state.selected.geometry,
+      spatialRelationship: "intersects",
+      outFields: ["site_name", "watercourse", "obstacle_type", "status"],
+      returnGeometry: true,
+    });
+    if (request !== state.requests.barriers) return;
+    countForKey("barriers", features.length);
+    const { Graphic } = state.modules;
+    layer.addMany(features.map((f) => {
+      const a = f.attributes;
+      return new Graphic({
+        geometry: f.geometry,
+        attributes: a,
+        symbol: { type: "simple-marker", style: "square", color: SCORECARD_COLORS.barriers, size: 7, outline: { color: "#ffffff", width: 1 } },
+        popupTemplate: {
+          title: `Barrier: ${escapeHtml((a.obstacle_type || "unknown").replaceAll("_", " "))}`,
+          content: `${escapeHtml(a.site_name || "Unnamed")}<br>Watercourse: ${escapeHtml(a.watercourse || "-")}`,
+        },
+      });
+    }));
+  } catch (error) {
+    if (request === state.requests.barriers) console.error("Scorecards: barriers couldn't be loaded:", error);
+  }
 }
 
 // Delivered interventions as pink points at each footprint's centroid.

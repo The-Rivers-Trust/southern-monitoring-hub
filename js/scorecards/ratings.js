@@ -64,6 +64,14 @@ export function habitatRank(score) {
   return i === -1 ? SCORECARD.habitatScoreMin.length : i;
 }
 
+// Artificial barriers per 10 km of river: fewer is better. The caller only
+// passes a density for a waterbody with enough river to rate.
+export function barriersRank(perTenKm) {
+  if (isMissing(perTenKm) || !SCORECARD.barriersMax) return null;
+  const i = SCORECARD.barriersMax.findIndex((max) => perTenKm <= max);
+  return i === -1 ? SCORECARD.barriersMax.length : i;
+}
+
 // Zero delivered interventions is Bad, or "no data" when Action's
 // whenNone in data/scorecard.json says so.
 export function actionRank(count) {
@@ -96,6 +104,7 @@ export function catchmentHealthRanks(scorecard) {
     action: scorecard.actionRank,
     visiblePollution: scorecard.visiblePollutionRank,
     habitatCondition: scorecard.habitatRank,
+    barriers: scorecard.barriersRank,
   } : null;
 }
 

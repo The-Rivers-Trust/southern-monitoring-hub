@@ -20,6 +20,7 @@ import { addRiversAndFlow } from "./map/river-network.js";
 import { initInfoPanel } from "./map/info-panel.js";
 import { initMapExplorer, setMapExplorerPartnership } from "./map-explorer.js";
 import { el } from "./dom.js";
+import { initTour, offerTour } from "./tour.js";
 
 const BASEMAP = { dark: "dark-gray-vector", light: "gray-vector" };
 const DEFAULT_YEAR = 2026;
@@ -373,6 +374,9 @@ async function start() {
   });
   initViewSwitching();
   startTab(document.querySelector("#viewTabs calcite-tab-title[selected]").dataset.view);
+  // The tour is offered once, a moment after the hub has opened.
+  initTour(document.getElementById("tourButton"));
+  setTimeout(offerTour, 1500);
 }
 
 start().catch((error) => {

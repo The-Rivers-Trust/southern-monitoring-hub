@@ -394,6 +394,11 @@ async function startMonitoring() {
 // partnership filter and tab switching. Then the first tab starts.
 async function start() {
   initTheme(document.getElementById("themeToggle"));
+  // The Rivers Trust logo has a version for each background.
+  const logo = document.getElementById("appLogo");
+  const applyLogo = (theme) => { logo.thumbnail = `assets/rivers-trust-logo-${theme}.png`; };
+  applyLogo(getTheme());
+  onThemeChange(applyLogo);
   catalog = await loadCatalog();
   area = await loadClipArea(catalog);
   // Only the monitoring and scorecards tabs need the waterbody shapes, so the

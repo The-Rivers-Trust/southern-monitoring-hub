@@ -13,6 +13,7 @@ import { RIVER_NETWORK } from "../config.js";
 import { WFD_VIEWS, wfdRenderer } from "./wfd-classes.js";
 
 const ZOOM_IN = "Zoom in to view";
+const SINGLE_SELECT = /single select/i;
 const FLOW_LABEL = "Animate flow direction";
 const FLOW_ZOOM_IN = "Zoom in further to animate flow direction";
 const RECENT_LABEL = "Only discharging or in the last 48 hours";
@@ -72,6 +73,10 @@ export async function buildLayerList(listEl, mapEl, { isListed, riverNetwork, ri
     toggle.label = layer.title;
     toggle.addEventListener("calciteSwitchChange", () => {
       layer.visible = toggle.checked;
+      // A "(Single Select)" group has one layer on at a time.
+      if (toggle.checked && SINGLE_SELECT.test(group.title)) {
+        group.rows.forEach((other) => { if (other.layer !== layer) other.layer.visible = false; });
+      }
       // A layer in a switched-off group would stay hidden.
       if (toggle.checked && layer.parent?.type === "group") layer.parent.visible = true;
     });
@@ -123,7 +128,7 @@ export async function buildLayerList(listEl, mapEl, { isListed, riverNetwork, ri
     const members = entry.type === "group" ? entry.layers.toArray().reverse() : [entry];
     const element = document.createElement("calcite-list-item-group");
     element.heading = entry.type === "group" ? entry.title : "Other layers";
-    const group = { element, rows: [] };
+    const group = { element, rows: [], title: entry.type === "group" ? entry.title : "" };
     members.filter((layer) => layer.type !== "group" && layer !== riverFlow).forEach((layer) => addLayerRow(layer, element, group));
     if (group.rows.length) {
       groups.push(group);

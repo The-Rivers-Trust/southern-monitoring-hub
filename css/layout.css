@@ -70,6 +70,9 @@ html.pointerFocus calcite-select { --calcite-color-focus: var(--calcite-color-bo
 /* Determinand picker: name on the left, reading count on the right. */
 .metricCount { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; margin-inline-end: var(--space-1); }
 
+/* The Rivers Trust logo is wide, not square. */
+calcite-navigation-logo { --calcite-navigation-logo-thumbnail-width: auto; }
+
 .headerActions { align-items: center; display: flex; gap: var(--space-2); min-width: 0; }
 /* The two drop-downs shrink to fit rather than running under the buttons, so
    neither loses its edge. */
@@ -214,3 +217,19 @@ html[data-theme="light"] { --series-blue: #2a78d6; --series-orange: #eb6834; }
 .datasetCoverage ul { margin: 0; padding-left: 1.1rem; }
 .datasetCoverage li { margin-bottom: 2px; }
 .datasetCoverage .note { margin: var(--space-2) 0 0; }
+
+/* The soil / land cover name beside the pointer on the Map Explorer. */
+.mapHoverTip {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  color: var(--text-primary);
+  font-size: 12px;
+  max-width: 260px;
+  padding: 4px 8px;
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+}
+.mapHoverTip[hidden] { display: none; }

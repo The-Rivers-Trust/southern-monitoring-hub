@@ -22,7 +22,7 @@ import { areaExtent } from "./map/extents.js";
 import { setupToolPanels } from "./map/tool-panels.js";
 import { buildLayerList } from "./map/web-map-layers.js";
 import { styleStormOverflows } from "./map/storm-overflows.js";
-import { attachFlow, riverRenderer } from "./map/river-network.js";
+import { attachFlow, riverRenderer, setFlowArea } from "./map/river-network.js";
 import { RIVER_NETWORK } from "./config.js";
 
 export const WEB_MAP_ID = "140a38bca4364ced9dd49b8c677346d8";
@@ -37,6 +37,7 @@ let geodesicBufferOperator = null;
 let filterGeometry = null;
 let filterIds = []; // the CaBA IDs of the partnerships in view
 let partnership = null; // null means the whole region
+let waterbody = null; // one waterbody ({ id, rings }) inside it, or null for all
 let layerListEl = null;
 let layerList = null; // the built layer list, { refresh }
 let emptyLayers = new Set(); // layers with nothing in the selected area
@@ -70,8 +71,13 @@ function applyRiverNetwork() {
 // with a real part inside is still found.
 const EDGE_INSET_METRES = 50;
 
-// The southern region, or one partnership in it.
+// The southern region, one partnership in it, or one waterbody.
 function regionPolygon() {
+  if (waterbody) {
+    filterIds = [];
+    const shape = new Polygon({ rings: waterbody.rings, spatialReference: { wkid: 4326 } });
+    return geodesicBufferOperator.execute(shape, -EDGE_INSET_METRES, { unit: "meters" }) ?? shape;
+  }
   const shapes = area.partnerships.filter((candidate) => partnership === null || candidate.name === partnership);
   const polygon = new Polygon({ rings: shapes.flatMap((shape) => shape.rings), spatialReference: { wkid: 4326 } });
   filterIds = shapes.map((shape) => shape.cabaId);
@@ -82,13 +88,32 @@ function regionPolygon() {
 // attribute: exactly the waterbodies of the partnership, none of the
 // neighbours that touch it. Any other layer is cut by the partnership's shape.
 const CATCHMENT_ID_FIELD = "caba_catchment_id";
-const hasCatchmentId = (layer) => layer.fields?.some((field) => field.name === CATCHMENT_ID_FIELD);
-const catchmentWhere = () => `${CATCHMENT_ID_FIELD} IN (${filterIds.join(",")})`;
+const WATERBODY_ID_FIELD = "water_body_id";
+const PARTNERSHIP_LAYER = /CaBA_Partnerships/;
+const PARTNERSHIP_ID_FIELD = "CaBA_ID";
+const hasField = (layer, name) => layer.fields?.some((field) => field.name === name);
+
+// How the layer is narrowed by attribute, or null to cut it by shape. A
+// chosen waterbody narrows waterbody layers by their water_body_id.
+function attributeWhere(layer) {
+  if (waterbody) {
+    if (hasField(layer, WATERBODY_ID_FIELD)) return `${WATERBODY_ID_FIELD} = '${waterbody.id.replace(/'/g, "''")}'`;
+    // The partnership boundaries: only the one the waterbody is assigned to,
+    // not the neighbours its edge happens to touch.
+    if (PARTNERSHIP_LAYER.test(layer.url ?? "")) {
+      const own = area.partnerships.find((candidate) => candidate.name === waterbody.partnership);
+      if (own && hasField(layer, PARTNERSHIP_ID_FIELD)) return `${PARTNERSHIP_ID_FIELD} = ${own.cabaId}`;
+    }
+    return null;
+  }
+  return hasField(layer, CATCHMENT_ID_FIELD) ? `${CATCHMENT_ID_FIELD} IN (${filterIds.join(",")})` : null;
+}
 
 function filterLayerView(layerView) {
   if (!("filter" in layerView)) return; // tiles, basemaps and the like
-  layerView.filter = hasCatchmentId(layerView.layer)
-    ? { where: catchmentWhere() }
+  const where = attributeWhere(layerView.layer);
+  layerView.filter = where
+    ? { where }
     : { geometry: filterGeometry, spatialRelationship: "intersects" };
 }
 
@@ -106,9 +131,11 @@ function filterViews(layerViews) {
 
 function filterAll() {
   filterViews(mapEl.view.layerViews);
+  // The flow trails aren't a layer the filters reach, so they are given the area.
+  setFlowArea(riverFlow, filterGeometry);
 }
 
-const areaKey = () => partnership ?? "all";
+const areaKey = () => (waterbody ? `waterbody:${waterbody.id}` : partnership ?? "all");
 
 // How many features each layer has inside the area. A layer that can't
 // be counted gets null, and stays in the list.
@@ -118,8 +145,9 @@ async function countLayers(geometry) {
     try {
       await layer.load();
       const query = layer.createQuery(); // keeps the web map's own filter
-      if (hasCatchmentId(layer)) {
-        query.where = query.where && query.where !== "1=1" ? `(${query.where}) AND ${catchmentWhere()}` : catchmentWhere();
+      const where = attributeWhere(layer);
+      if (where) {
+        query.where = query.where && query.where !== "1=1" ? `(${query.where}) AND ${where}` : where;
       } else {
         query.geometry = geometry;
         query.spatialRelationship = "intersects";
@@ -224,9 +252,11 @@ async function setupBasemapGallery() {
   });
 }
 
-// Narrows the filter to one partnership, or back to the whole region.
-export function setMapExplorerPartnership(name) {
+// Narrows the filter to one partnership, or one waterbody in it, or back to
+// the whole region.
+export function setMapExplorerPartnership(name, chosenWaterbody = null) {
   partnership = name;
+  waterbody = chosenWaterbody;
   if (!filterGeometry) return; // picked up when the tab starts
   filterGeometry = regionPolygon();
   if (mapEl.ready) {

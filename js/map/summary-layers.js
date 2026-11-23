@@ -60,7 +60,7 @@ async function ensureLayers(mapEl, waterbodies) {
   }));
   outlineGraphics = waterbodies.map((waterbody) => new Graphic({
     geometry: { type: "polygon", rings: waterbody.rings, spatialReference: { wkid: 4326 } },
-    attributes: { partnership: waterbody.partnership },
+    attributes: { partnership: waterbody.partnership, waterbodyId: waterbody.id },
     symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: colourWithAlpha(NEUTRAL, 0.6), width: 0.5 } },
   }));
   const outlineLayer = new GraphicsLayer({ title: "Waterbody outlines", graphics: outlineGraphics });
@@ -143,17 +143,20 @@ export function fillVisibleHexagons(scale) {
 }
 
 // Redraws the summaries for a metric, year and partnership.
-export async function showSummaries(mapEl, { catalog, loaded, metric, sources, theme, year, partnership, waterbodies }) {
+export async function showSummaries(mapEl, { catalog, loaded, metric, sources, theme, year, partnership, waterbody = null, waterbodies }) {
   const { conventions } = catalog;
   await ensureLayers(mapEl, waterbodies);
 
-  outlineGraphics.forEach((graphic) => { graphic.visible = partnership === null || graphic.attributes.partnership === partnership; });
+  outlineGraphics.forEach((graphic) => {
+    graphic.visible = (partnership === null || graphic.attributes.partnership === partnership)
+      && (waterbody === null || graphic.attributes.waterbodyId === waterbody);
+  });
   fillLayer.graphics.removeAll();
   hexagonLayers.forEach((layer) => layer.graphics.removeAll());
   drawn = null;
   if (!sources.every(({ mapping }) => isOnScale(mapping, metric))) return { active: false, outsideCount: 0, besideCount: 0 };
 
-  const rows = summaryRows(loaded, sources, conventions, { year, partnership });
+  const rows = summaryRows(loaded, sources, conventions, { year, partnership, waterbody });
   const inWaterbody = rows.filter((row) => row.waterbodyId !== null);
 
   // Everything ever recorded in one place, whatever the year filter.

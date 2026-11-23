@@ -11,7 +11,8 @@ import { el } from "../dom.js";
 import { getTheme, onThemeChange } from "../theme.js";
 import { shortPartnershipName } from "../ui/partnership-filter.js";
 import { areaExtent } from "../map/extents.js";
-import { addRiversAndFlow } from "../map/river-network.js";
+import { addRiversAndFlow, setRiverArea } from "../map/river-network.js";
+import { regionGeometry } from "../map/region.js";
 import { loadClassificationCatalog, loadSites } from "./data.js";
 import {
   CATEGORY_COLOURS,
@@ -71,7 +72,34 @@ function selectControl(labelText, options, value, onChange) {
   return label;
 }
 
-export function initClassificationExplorer({ area, elements }) {
+// Gives each site the ID of the waterbody it lies in (or null), by position.
+function placeSitesInWaterbodies(sites, waterbodies) {
+  const boxes = waterbodies.map((waterbody) => {
+    const points = waterbody.rings.flat();
+    const xs = points.map((point) => point[0]);
+    const ys = points.map((point) => point[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  });
+  const inRing = (x, y, ring) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i];
+      const [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  for (const site of sites) {
+    const index = waterbodies.findIndex((waterbody, i) => {
+      const [x0, y0, x1, y1] = boxes[i];
+      return site.lon >= x0 && site.lon <= x1 && site.lat >= y0 && site.lat <= y1
+        && waterbody.rings.some((ring) => inRing(site.lon, site.lat, ring));
+    });
+    site.waterbody = index === -1 ? null : waterbodies[index].id;
+  }
+}
+
+export function initClassificationExplorer({ area, waterbodies, elements }) {
   const { mapEl, modeEl, hintEl, optionsEl, listEl, detailsEl, infoPanel, infoBody } = elements;
 
   const state = {
@@ -83,6 +111,7 @@ export function initClassificationExplorer({ area, elements }) {
     to: LATEST,
     round: LATEST,
     partnership: null,
+    waterbody: null, // one waterbody ({ id, name, rings }), or null for all
     // Sites not classified in both rounds swamp the change map, so start hidden.
     // The change map starts on just the sites that got better or worse.
     hidden: { coverage: new Set(), change: new Set(["same", "unpaired"]), status: new Set() },
@@ -91,16 +120,26 @@ export function initClassificationExplorer({ area, elements }) {
     transition: null, // change only: just the sites that went { from, to } these statuses
   };
   let listItems = [];
+  let rivers = null; // the river network and flow trails, once added
   let ready = null;
+
+  // The river network and flow trails follow the header's area.
+  async function updateRivers() {
+    const whole = state.partnership === null && state.waterbody === null;
+    await setRiverArea(rivers, mapEl, whole ? null : await regionGeometry(area, state.partnership, state.waterbody));
+  }
   let drawable = false; // set once the map layer and list exist
   let latestDraw = 0;
 
   const item = () => state.catalog.items.find((candidate) => candidate.id === state.itemId);
-  const inArea = () => (state.partnership === null ? state.sites : state.sites.filter((site) => site.partnership === state.partnership));
+  const inArea = () => state.sites.filter((site) =>
+    (state.partnership === null || site.partnership === state.partnership)
+    && (state.waterbody === null || site.waterbody === state.waterbody.id));
   const statusColours = () => Object.fromEntries(state.catalog.statuses.map((status) => [status.value, status.colour[getTheme()]]));
   const roundName = (round) => (round === LATEST ? "their latest assessment" : String(round));
 
   function clipNote() {
+    if (state.waterbody) return `Sites in ${state.waterbody.label ?? state.waterbody.name}.`;
     return state.partnership === null
       ? `Sites in the ${area.partnerships.length} CaBA partnerships.`
       : `Sites in ${shortPartnershipName(state.partnership)}.`;
@@ -266,7 +305,7 @@ export function initClassificationExplorer({ area, elements }) {
         draw();
       },
     });
-    await restyleSites(state.sites, { entries, categoryOf, hidden, partnership: state.partnership, theme });
+    await restyleSites(state.sites, { entries, categoryOf, hidden, partnership: state.partnership, waterbody: state.waterbody?.id ?? null, theme });
     if (request !== latestDraw) return;
     if (state.selectedSite) showSite(state.selectedSite); // keeps the highlighted row in step
   }
@@ -315,6 +354,7 @@ export function initClassificationExplorer({ area, elements }) {
     const loading = loadSites(state.catalog, area.partnerships.map((partnership) => partnership.name));
     await mapEl.viewOnReady();
     state.sites = await loading;
+    placeSitesInWaterbodies(state.sites, waterbodies);
     state.itemId = state.catalog.items[0].id;
 
     await addSiteLayer(mapEl, state.sites);
@@ -343,7 +383,10 @@ export function initClassificationExplorer({ area, elements }) {
 
     drawable = true;
     await draw();
-    addRiversAndFlow(mapEl, 0).catch((error) => console.error("Could not set up the river network", error));
+    addRiversAndFlow(mapEl, 0).then((added) => {
+      rivers = added;
+      return updateRivers();
+    }).catch((error) => console.error("Could not set up the river network", error));
   }
 
   return {
@@ -357,11 +400,15 @@ export function initClassificationExplorer({ area, elements }) {
       });
       return ready;
     },
-    setPartnership(name) {
+    // The partnership, and one waterbody in it or null for all.
+    setArea(name, waterbody = null) {
       state.partnership = name;
+      state.waterbody = waterbody;
       state.transition = null;
-      if (state.selectedSite && name !== null && state.selectedSite.partnership !== name) showSite(null);
+      const site = state.selectedSite;
+      if (site && ((name !== null && site.partnership !== name) || (waterbody && site.waterbody !== waterbody.id))) showSite(null);
       if (drawable) draw();
+      updateRivers().catch((error) => console.error("Could not limit the river network", error));
     },
   };
 }

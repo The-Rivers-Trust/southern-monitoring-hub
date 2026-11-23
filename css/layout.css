@@ -9,6 +9,9 @@ html, body { height: 100%; margin: 0; }
    focus (set on <html> by main.js). A Tab key press brings it back. */
 html.pointerFocus { --calcite-color-focus: transparent; --arcgis-internal-view-color-focus: transparent; }
 html.pointerFocus :focus { outline: none; }
+/* A drop-down hides its right-hand border while focused, relying on the focus
+   box to stand in for it, so it is given the border colour rather than none. */
+html.pointerFocus calcite-select { --calcite-color-focus: var(--calcite-color-border-1); }
 .views { flex: 1; min-height: 0; position: relative; }
 .view { inset: 0; position: absolute; }
 .view[hidden] { display: none; }
@@ -67,13 +70,15 @@ html.pointerFocus :focus { outline: none; }
 /* Determinand picker: name on the left, reading count on the right. */
 .metricCount { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; margin-inline-end: var(--space-1); }
 
-.headerActions { align-items: center; display: flex; gap: var(--space-2); }
-.headerFilter { max-width: 45vw; width: 240px; }
+.headerActions { align-items: center; display: flex; gap: var(--space-2); min-width: 0; }
+/* The two drop-downs shrink to fit rather than running under the buttons, so
+   neither loses its edge. */
+.headerFilter { flex: 0 1 240px; max-width: 45vw; min-width: 110px; }
 
 /* On a phone the controls matter more than the title. */
 @media (max-width: 600px) {
   calcite-navigation-logo { display: none; }
-  .headerFilter { max-width: none; width: 200px; }
+  .headerFilter { flex-basis: 200px; max-width: none; }
 }
 
 .viewControls { border-bottom: 1px solid var(--border); padding: var(--space-3); }

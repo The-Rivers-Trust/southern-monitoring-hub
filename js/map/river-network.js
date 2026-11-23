@@ -107,7 +107,11 @@ export async function addRiverNetwork(mapEl, index) {
 // network off switches flow off. Null if the overlay couldn't be created.
 // container is the map, or the group layer the network sits in.
 export async function attachFlow(mapEl, network, index, container = mapEl.map) {
-  const [reactiveUtils] = await $arcgis.import(["@arcgis/core/core/reactiveUtils.js"]);
+  const [reactiveUtils, intersectionOperator, webMercatorUtils] = await $arcgis.import([
+    "@arcgis/core/core/reactiveUtils.js",
+    "@arcgis/core/geometry/operators/intersectionOperator.js",
+    "@arcgis/core/geometry/support/webMercatorUtils.js",
+  ]);
   const flow = await createFlowLayer({
     title: RIVER_NETWORK.flowTitle,
     visible: false,
@@ -115,6 +119,9 @@ export async function attachFlow(mapEl, network, index, container = mapEl.map) {
   });
   if (!flow) return null;
   container.add(flow, index);
+  // The area the trails are limited to (setFlowArea), or null for no limit.
+  flow.areaGeometry = null;
+  const projected = new WeakMap();
 
   // Link the two toggles.
   reactiveUtils.watch(() => flow.visible, (visible) => {
@@ -140,18 +147,30 @@ export async function attachFlow(mapEl, network, index, container = mapEl.map) {
     });
   });
 
+  flow.refreshFlow = () => refresh();
   return flow;
 
   // The segments in view, taken from the network layer's own already
   // loaded tiles (milliseconds) rather than asked of the service again
   // (a second or more every time the map moved). Falls back to the
   // service if the layer view can't be read.
-  async function segmentsInView() {
+  // The part of the view inside the area: the view's extent, or where it
+  // meets the area's shape. Null when they don't meet.
+  function searchShape() {
+    const area = flow.areaGeometry;
+    if (!area) return view.extent;
+    if (!projected.has(area)) projected.set(area, view.spatialReference.isWebMercator ? webMercatorUtils.geographicToWebMercator(area) : area);
+    return intersectionOperator.execute(projected.get(area), view.extent);
+  }
+
+  // The layer view's own query ignores the filters set on it, so the area
+  // is applied here, in the search shape.
+  async function segmentsInView(search) {
     try {
       const networkView = await view.whenLayerView(network);
       await reactiveUtils.whenOnce(() => !networkView.updating);
       const result = await networkView.queryFeatures({
-        geometry: view.extent,
+        geometry: search,
         returnGeometry: true,
         outFields: ["OBJECTID", "Strahler"],
       });
@@ -161,11 +180,11 @@ export async function attachFlow(mapEl, network, index, container = mapEl.map) {
     }
   }
 
-  async function segmentsFromService(token) {
+  async function segmentsFromService(token, search) {
     const features = [];
     for (let start = 0; features.length < MAX_SEGMENTS; ) {
       const result = await network.queryFeatures({
-        geometry: view.extent,
+        geometry: search,
         spatialRelationship: "intersects",
         outSpatialReference: view.spatialReference,
         returnGeometry: true,
@@ -188,11 +207,29 @@ export async function attachFlow(mapEl, network, index, container = mapEl.map) {
       if (flow.graphics.length) flow.graphics.removeAll();
       return;
     }
-    const features = (await segmentsInView()) ?? (await segmentsFromService(token));
+    const search = searchShape();
+    const features = search ? ((await segmentsInView(search)) ?? (await segmentsFromService(token, search))) : [];
     if (token !== requestToken || !features) return; // superseded by a newer refresh
     flow.graphics.removeAll();
     flow.graphics.addMany(features.map((f) => flowGraphic(mapEl, f.geometry, f.attributes.Strahler)));
   }
+}
+
+// Limits the flow trails to an area (a Polygon in longitude and latitude),
+// or to none for null, and redraws them.
+export function setFlowArea(flow, geometry) {
+  if (!flow) return;
+  flow.areaGeometry = geometry;
+  flow.refreshFlow?.();
+}
+
+// Limits the river network and its flow trails to an area, or lifts the
+// limit for null. rivers is what addRiversAndFlow resolved to.
+export async function setRiverArea(rivers, mapEl, geometry) {
+  if (!rivers) return;
+  setFlowArea(rivers.flow, geometry);
+  const networkView = await mapEl.view.whenLayerView(rivers.network);
+  networkView.filter = geometry ? { geometry, spatialRelationship: "intersects" } : null;
 }
 
 // Half the trail width for a Strahler order: the network's own line

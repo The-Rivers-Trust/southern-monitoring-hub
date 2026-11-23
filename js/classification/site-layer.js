@@ -25,12 +25,13 @@ export async function addSiteLayer(mapEl, sites) {
     title: "WFD monitoring sites",
     source: sites.map((site) => new Graphic({
       geometry: { type: "point", x: site.lon, y: site.lat, spatialReference: { wkid: 4326 } },
-      attributes: { ObjectID: site.objectId, partnership: site.partnership, [CATEGORY_FIELD]: null, [ORDER_FIELD]: 0 },
+      attributes: { ObjectID: site.objectId, partnership: site.partnership, waterbody: site.waterbody ?? null, [CATEGORY_FIELD]: null, [ORDER_FIELD]: 0 },
     })),
     objectIdField: "ObjectID",
     fields: [
       { name: "ObjectID", type: "oid" },
       { name: "partnership", type: "string" },
+      { name: "waterbody", type: "string" },
       { name: CATEGORY_FIELD, type: "string" },
       { name: ORDER_FIELD, type: "integer" },
     ],
@@ -59,14 +60,19 @@ function symbolFor(entry, theme) {
 
 // entries: [{ id, label, colour (resolved hex), hollow, small, drawOrder }],
 // categoryOf(site) gives an entry id or null.
-export async function restyleSites(sites, { entries, categoryOf, hidden, partnership, theme }) {
+export async function restyleSites(sites, { entries, categoryOf, hidden, partnership, waterbody = null, theme }) {
   const order = new Map(entries.map((entry, index) => [entry.id, entry.drawOrder ?? entries.length - index]));
   const updates = sites.map((site) => {
     const category = categoryOf(site);
     return { attributes: { ObjectID: site.objectId, [CATEGORY_FIELD]: category, [ORDER_FIELD]: order.get(category) ?? 0 } };
   });
   await layer.applyEdits({ updateFeatures: updates });
-  layer.definitionExpression = partnership === null ? null : `partnership = '${partnership.replace(/'/g, "''")}'`;
+  const quote = (value) => value.replace(/'/g, "''");
+  const clauses = [
+    partnership === null ? null : `partnership = '${quote(partnership)}'`,
+    waterbody === null ? null : `waterbody = '${quote(waterbody)}'`,
+  ].filter(Boolean);
+  layer.definitionExpression = clauses.length ? clauses.join(" AND ") : null;
   layer.renderer = {
     type: "unique-value",
     field: CATEGORY_FIELD,

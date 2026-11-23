@@ -10,13 +10,16 @@ import { availableYears, ensureYearLoaded, loadReadings, readingsFor } from "./d
 import { renderMetricPicker } from "./ui/metric-picker.js";
 import { renderYearFilter } from "./ui/year-filter.js";
 import { renderPartnershipFilter, shortPartnershipName } from "./ui/partnership-filter.js";
+import { renderWaterbodyFilter } from "./ui/waterbody-filter.js";
 import { openDataSources } from "./ui/data-sources-panel.js";
 import { renderDatasetInfo, renderLegend } from "./ui/details-panel.js";
 import { setupToolPanels } from "./map/tool-panels.js";
 import { countInView, showMetric, syncDetailLayers } from "./map/metric-layers.js";
-import { areaExtent, partnershipExtent } from "./map/extents.js";
+import { areaExtent, partnershipExtent, waterbodyExtent } from "./map/extents.js";
 import { fillVisibleHexagons } from "./map/summary-layers.js";
-import { addRiversAndFlow } from "./map/river-network.js";
+import { addRiversAndFlow, setRiverArea } from "./map/river-network.js";
+import { regionGeometry } from "./map/region.js";
+import { outlineWaterbody } from "./map/selected-outline.js";
 import { initInfoPanel } from "./map/info-panel.js";
 import { initMapExplorer, setMapExplorerPartnership } from "./map-explorer.js";
 import { el } from "./dom.js";
@@ -39,6 +42,9 @@ let anyYearCounts;
 let selectedId;
 let selectedYear; // null means all years
 let selectedPartnership = null; // null means all partnerships
+let selectedWaterbody = null; // a waterbody ({ id, name, partnership, rings }), or null for all
+let waterbodyFilter = null; // the header's waterbody drop-down, once the shapes are loaded
+let rivers = null; // the Determinand explorer's river network and flow trails
 const disabledDatasets = new Set(); // ids of datasets switched off
 let updateSourcesPanel = null; // set while the data sources view is open
 let latestRequest = 0;
@@ -53,7 +59,8 @@ let waterbodiesReady = null; // the waterbody shapes (3 MB), fetched alongside t
 const yearText = () => (selectedYear === null ? "across all years" : `in ${selectedYear}`);
 
 const isEnabled = ({ dataset }) => !disabledDatasets.has(dataset.id);
-const currentFilters = () => ({ year: selectedYear, partnership: selectedPartnership });
+const selectedWaterbodyId = () => selectedWaterbody?.id ?? null;
+const currentFilters = () => ({ year: selectedYear, partnership: selectedPartnership, waterbody: selectedWaterbodyId() });
 const readingCount = (source, filters) => readingsFor(loaded, source, catalog.conventions, filters).length;
 
 function countReadings(filters) {
@@ -66,14 +73,17 @@ function countReadings(filters) {
 // Every dataset with this metric in the area, switched on or off.
 const sourcesInArea = (metricId) => sourcesFor(catalog, metricId).filter((source) => readingCount(source) > 0);
 
-// Whether a dataset has this metric in the selected partnership, in any year.
+// Whether a dataset has this metric in the selected partnership and
+// waterbody, in any year.
 const isInPartnership = (source) =>
-  selectedPartnership === null || readingCount(source, { partnership: selectedPartnership }) > 0;
+  (selectedPartnership === null && selectedWaterbody === null)
+  || readingCount(source, { partnership: selectedPartnership, waterbody: selectedWaterbodyId() }) > 0;
 
 // The datasets to draw this metric from.
 const activeSources = (metricId) => sourcesInArea(metricId).filter(isEnabled).filter(isInPartnership);
 
-const noDataHere = (metric) => `No data sources hold ${metric.label} in ${shortPartnershipName(selectedPartnership)}.`;
+const areaName = () => (selectedWaterbody ? waterbodyFilter?.labelFor(selectedWaterbody.id) ?? selectedWaterbody.name : shortPartnershipName(selectedPartnership));
+const noDataHere = (metric) => `No data sources hold ${metric.label} in ${areaName()}.`;
 
 function noSourcesNote(metric) {
   return sourcesInArea(metric.id).some(isInPartnership)
@@ -126,6 +136,7 @@ async function draw() {
     theme,
     year: selectedYear,
     partnership: selectedPartnership,
+    waterbody: selectedWaterbodyId(),
     waterbodies,
   });
   if (request !== latestRequest) return;
@@ -178,7 +189,9 @@ const maps = { map: webMapEl, monitoring: mapEl, classification: classificationM
 
 async function zoomToSelection() {
   const [Extent] = await $arcgis.import(["@arcgis/core/geometry/Extent.js"]);
-  const extent = new Extent(selectedPartnership === null ? areaExtent(area) : partnershipExtent(area, selectedPartnership)).expand(1.1);
+  const shape = selectedWaterbody ? waterbodyExtent(selectedWaterbody)
+    : selectedPartnership === null ? areaExtent(area) : partnershipExtent(area, selectedPartnership);
+  const extent = new Extent(shape).expand(selectedWaterbody ? 1.3 : 1.1);
   // Rejected if another zoom interrupts it, which is fine.
   for (const map of Object.values(maps)) {
     if (map.ready) map.goTo(extent).catch(() => {});
@@ -233,7 +246,7 @@ const TAB_STARTS = {
           keyEl: document.getElementById("healthKey"),
           detailEl: document.getElementById("healthDetail"),
         },
-      }, { catalog, area, waterbodies, partnership: selectedPartnership });
+      }, { catalog, area, waterbodies, partnership: selectedPartnership, waterbody: selectedWaterbodyId() });
     } catch (error) {
       console.error(error);
       document.getElementById("scorecardsHint").textContent = "The scorecards couldn't be loaded. Please refresh the page.";
@@ -241,8 +254,10 @@ const TAB_STARTS = {
   },
   classification: async () => {
     const { initClassificationExplorer } = await import("./classification/explorer.js");
+    waterbodies = await waterbodiesReady;
     classificationExplorer = initClassificationExplorer({
       area,
+      waterbodies,
       elements: {
         mapEl: classificationMapEl,
         modeEl: document.getElementById("clsMode"),
@@ -254,14 +269,33 @@ const TAB_STARTS = {
         infoBody: document.getElementById("clsInfoBody"),
       },
     });
-    classificationExplorer.setPartnership(selectedPartnership);
+    classificationExplorer.setArea(selectedPartnership, selectedWaterbody);
     return classificationExplorer.show();
   },
 };
 
 function startTab(view) {
-  if (!started.has(view)) started.set(view, TAB_STARTS[view]());
+  if (!started.has(view)) {
+    started.set(view, Promise.resolve(TAB_STARTS[view]()).then((result) => {
+      drawOutlines(); // the map is ready now
+      return result;
+    }));
+  }
   return started.get(view);
+}
+
+// The river network and flow trails follow the header's area.
+async function updateRivers() {
+  const whole = selectedPartnership === null && selectedWaterbody === null;
+  await setRiverArea(rivers, mapEl, whole ? null : await regionGeometry(area, selectedPartnership, selectedWaterbody));
+}
+
+// The chosen waterbody, outlined on each map that shows it (the Scorecards
+// map outlines its own selection).
+function drawOutlines() {
+  for (const view of ["map", "monitoring", "classification"]) {
+    outlineWaterbody(maps[view], selectedWaterbody).catch((error) => console.error("Could not outline the waterbody", error));
+  }
 }
 
 // The tab being left hands its view to the one being opened, so
@@ -338,7 +372,10 @@ async function startMonitoring() {
 
   // Rivers go at the bottom, behind all the metric layers. A failure
   // here shouldn't take the monitoring data down with it.
-  addRiversAndFlow(mapEl, 0).catch((error) => console.error("Could not set up the river network", error));
+  addRiversAndFlow(mapEl, 0).then((added) => {
+    rivers = added;
+    return updateRivers();
+  }).catch((error) => console.error("Could not set up the river network", error));
 
   mapEl.addEventListener("arcgisViewChange", () => {
     // Short wait, so a fast zoom doesn't prepare every level it passes.
@@ -364,14 +401,31 @@ async function start() {
   waterbodiesReady = loadWaterbodies(catalog);
   waterbodiesReady.catch(() => {});
 
+  // A new partnership or waterbody: every tab narrows to it.
+  const applyArea = () => {
+    if (updatePicker) applyFilters(); // the monitoring explorer, once started
+    classificationExplorer?.setArea(selectedPartnership, selectedWaterbody);
+    setMapExplorerPartnership(selectedPartnership, selectedWaterbody);
+    scorecardsModule?.setScorecardsPartnership(selectedPartnership);
+    updateRivers().catch((error) => console.error("Could not limit the river network", error));
+    drawOutlines();
+    zoomToSelection();
+  };
   renderPartnershipFilter(document.getElementById("partnershipSelect"), area.partnerships.map((partnership) => partnership.name), (name) => {
     selectedPartnership = name;
-    if (updatePicker) applyFilters(); // the monitoring explorer, once started
-    classificationExplorer?.setPartnership(name);
-    setMapExplorerPartnership(name);
-    scorecardsModule?.setScorecardsPartnership(name);
-    zoomToSelection();
+    selectedWaterbody = null; // the waterbodies listed are now another partnership's
+    waterbodyFilter?.setPartnership(name);
+    applyArea();
   });
+  // The waterbody list needs the shapes, which load alongside the first tab.
+  waterbodiesReady.then((list) => {
+    waterbodyFilter = renderWaterbodyFilter(document.getElementById("waterbodySelect"), list, selectedPartnership, (waterbody) => {
+      selectedWaterbody = waterbody;
+      applyArea();
+      scorecardsModule?.selectScorecardsWaterbody(waterbody?.id ?? null);
+    });
+  }).catch(() => {});
+  onThemeChange(drawOutlines);
   initViewSwitching();
   startTab(document.querySelector("#viewTabs calcite-tab-title[selected]").dataset.view);
   // The tour is offered once, a moment after the hub has opened.

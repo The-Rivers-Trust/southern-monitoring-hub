@@ -137,14 +137,14 @@ export function syncDetailLayers(mapEl) {
 
 // Swaps the map over to a metric, year and partnership. Returns what the
 // summaries cover.
-export async function showMetric(mapEl, { catalog, loaded, metric, sources, theme, year, partnership, waterbodies }) {
+export async function showMetric(mapEl, { catalog, loaded, metric, sources, theme, year, partnership, waterbody = null, waterbodies }) {
   const [FeatureLayer, Graphic] = await $arcgis.import([
     "@arcgis/core/layers/FeatureLayer.js",
     "@arcgis/core/Graphic.js",
   ]);
   const sdk = { FeatureLayer, Graphic };
-  const summaries = await showSummaries(mapEl, { catalog, loaded, metric, sources, theme, year, partnership, waterbodies });
-  shown = sources.map((source) => readingsFor(loaded, source, catalog.conventions, { year, partnership }));
+  const summaries = await showSummaries(mapEl, { catalog, loaded, metric, sources, theme, year, partnership, waterbody, waterbodies });
+  shown = sources.map((source) => readingsFor(loaded, source, catalog.conventions, { year, partnership, waterbody }));
 
   // Readings no waterbody can summarise stay on the map as points, at every
   // zoom. These hold one year's readings.
@@ -160,7 +160,8 @@ export async function showMetric(mapEl, { catalog, loaded, metric, sources, them
     }
     const layer = outsideLayers.get(key);
     layer.renderer = buildRenderer(source.mapping, metric, theme);
-    layer.definitionExpression = partnershipFilter(partnership);
+    // Readings outside every waterbody belong to none, so a chosen waterbody has none.
+    layer.definitionExpression = waterbody === null ? partnershipFilter(partnership) : "1 = 0";
     return layer;
   }) : [];
 

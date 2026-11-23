@@ -238,13 +238,14 @@ function recordsWithReading(loaded, { dataset, mapping }, conventions) {
 }
 
 // The records in a dataset holding a real reading of this metric,
-// optionally for one year and one partnership.
-export function readingsFor(loaded, source, conventions, { year = null, partnership = null } = {}) {
+// optionally for one year, one partnership and one waterbody (by ID).
+export function readingsFor(loaded, source, conventions, { year = null, partnership = null, waterbody = null } = {}) {
   const valid = recordsWithReading(loaded, source, conventions);
-  if (year === null && partnership === null) return valid;
+  if (year === null && partnership === null && waterbody === null) return valid;
   return valid.filter(({ attributes }) =>
     (year === null || attributes[YEAR_FIELD] === year) &&
-    (partnership === null || attributes[PARTNERSHIP_FIELD] === partnership));
+    (partnership === null || attributes[PARTNERSHIP_FIELD] === partnership) &&
+    (waterbody === null || attributes[WATERBODY_FIELD] === waterbody));
 }
 
 // Every year with data, newest first, including years not yet loaded.

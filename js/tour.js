@@ -53,10 +53,10 @@ const STEPS = [
   },
   {
     tab: "map",
-    target: () => $("#partnershipSelect"),
+    target: () => around([$("#partnershipSelect"), $("#waterbodySelect")]),
     placement: "bottom",
-    title: "Choose a catchment partnership",
-    body: "Show everything for one partnership, or leave it on all of them. It applies on every tab.",
+    title: "Choose a partnership and waterbody",
+    body: "Show everything for one catchment partnership, and narrow it to a single waterbody if you like. Both apply on every tab.",
   },
   {
     tab: "map",

@@ -69,7 +69,7 @@ function waterbodyRenderer(theme = getTheme()) {
   };
 }
 
-export async function initScorecardsTab(els, { catalog, area, waterbodies, partnership }) {
+export async function initScorecardsTab(els, { catalog, area, waterbodies, partnership, waterbody = null }) {
   state.els = els;
   state.mapEl = els.mapEl;
   state.partnership = partnership;
@@ -188,6 +188,7 @@ export async function initScorecardsTab(els, { catalog, area, waterbodies, partn
   fetchEquipment().then(({ rangeByMetric }) => { state.equipmentRanges = rangeByMetric; });
 
   applyPartnership();
+  if (waterbody) selectScorecardsWaterbody(waterbody);
   await hubData;
 }
 
@@ -266,6 +267,19 @@ export function setScorecardsPartnership(name) {
   if (!state.layers.waterbodies) return; // picked up when the tab starts
   if (state.selected && name !== null && state.selected.attrs.partnership !== name) deselect();
   applyPartnership();
+}
+
+// The header's waterbody drop-down: opens that waterbody's scorecard, or
+// closes the scorecard when "All waterbodies" is picked. An ID.
+export function selectScorecardsWaterbody(id) {
+  if (!state.layers.waterbodies) return; // picked up when the tab starts
+  if (id === null) {
+    if (state.selected) deselect();
+    return;
+  }
+  const waterbody = state.waterbodies.get(id);
+  if (!waterbody || state.selected?.attrs.water_body_id === id) return;
+  selectWaterbody({ water_body_id: waterbody.id, water_body_name: waterbody.name, partnership: waterbody.partnership });
 }
 
 function applyPartnership() {

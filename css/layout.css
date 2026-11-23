@@ -240,3 +240,10 @@ html[data-theme="light"] { --series-blue: #2a78d6; --series-orange: #eb6834; }
 .layerSections calcite-block[expanded] { border-color: var(--text-secondary); }
 /* The note above the layers is only used for load errors. */
 #webMapNote:empty { display: none; }
+
+/* A docked legend sits beside the panel that is open, not under it. */
+.mapStage .floatPanel.legendBeside { right: 456px; }
+@media (max-width: 900px) {
+  .mapStage .floatPanel.legendBeside { right: 8px; }
+  .dockAction { display: none; }
+}

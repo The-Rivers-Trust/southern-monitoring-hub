@@ -20,12 +20,12 @@ import {
 import { PLACED_LAT_FIELD, PLACED_LON_FIELD, readingsFor, SITE_ID_FIELD, WATERBODY_FIELD, YEAR_FIELD } from "../data/readings-store.js";
 import { estimateOf, isOnScale, mappedValue, stepIndex } from "../readings.js";
 import { BAND_COLOURS, NEUTRAL, markerRing } from "../palette.js";
-import { summarySourcesContent, summaryYearContent } from "./popup.js";
+import { summarySourcesContent, summaryYearContent, comparisonContent as comparison } from "./popup.js";
 import { appendHistory } from "./history.js";
 import { detailSections } from "../ui/detail-sections.js";
 
 const MERCATOR = { wkid: 3857 };
-const FILL_OPACITY = 0.85;
+const FILL_OPACITY = 0.6; // see-through, so the basemap shows beneath
 
 let fillLayer = null;
 let hexagonLayers = [];
@@ -85,6 +85,7 @@ function summaryRows(loaded, sources, conventions, filters) {
         isBeside: placedLon !== null,
         // Only the Environment Agency's sites are named in the summaries.
         siteName: graphic.attributes[source.dataset.fields.site] || null,
+        isEa: source.dataset.id === "environment_agency",
         eaSiteName: source.dataset.id === "environment_agency" ? graphic.attributes[source.dataset.fields.site] || null : null,
         eaSiteId: source.dataset.id === "environment_agency" ? graphic.attributes[SITE_ID_FIELD] || null : null,
         waterbodyId: graphic.attributes[WATERBODY_FIELD],
@@ -180,6 +181,7 @@ export async function showSummaries(mapEl, { catalog, loaded, metric, sources, t
           [
             { title: "Data sources", content: summarySourcesContent(graphic.attributes) },
             { title: year === null ? "All years" : `${year}`, content: summaryYearContent(graphic.attributes, metric) },
+            ...(comparison(graphic.attributes, metric) ? [{ title: "Environment Agency vs Citizen Science / Local Monitoring", content: comparison(graphic.attributes, metric) }] : []),
           ],
           (container) => appendHistory(container, {
             catalog,

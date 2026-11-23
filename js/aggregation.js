@@ -156,7 +156,7 @@ function summarise(rows) {
     sourceCounts: countBySource(rows),
     eaSites: countEaSites(rows),
     // Each reading, for the strip chart in the pop-up.
-    readings: rows.map((row) => ({ value: row.value, estimate: row.isEstimate, source: row.sourceLabel, site: row.siteName })),
+    readings: rows.map((row) => ({ value: row.value, estimate: row.isEstimate, source: row.sourceLabel, site: row.siteName, ea: row.isEa === true })),
     count: rows.length,
     mean: values.reduce((sum, value) => sum + value, 0) / values.length,
     estimates: estimateGroups(rows),

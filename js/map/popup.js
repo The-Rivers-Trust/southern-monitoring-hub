@@ -128,6 +128,66 @@ export function summaryYearContent(summary, metric) {
   return root;
 }
 
+// How far apart the two means are, as a share of the Environment Agency's.
+const GAP_LEVELS = [
+  { upTo: 5, key: "same", title: "Broadly the same", icon: "check-circle" },
+  { upTo: 20, key: "small", title: "Slightly different", icon: "information" },
+  { upTo: 50, key: "large", title: "Noticeably different", icon: "exclamation-mark-circle" },
+  { upTo: Infinity, key: "major", title: "Very different", icon: "exclamation-mark-triangle" },
+];
+
+function gapCard(eaMean, localMean, unit) {
+  const difference = localMean - eaMean;
+  // With nothing from the Environment Agency to compare against, any
+  // difference is the largest.
+  const percent = difference === 0 ? 0 : eaMean === 0 ? Infinity : (Math.abs(difference) / Math.abs(eaMean)) * 100;
+  const level = GAP_LEVELS.find((candidate) => percent <= candidate.upTo);
+  const higher = difference > 0;
+
+  const card = el("div", `gapCard gapCard--${level.key}`);
+  card.setAttribute("role", "note");
+  const icon = document.createElement("calcite-icon");
+  icon.icon = level.icon;
+  icon.scale = "l";
+  icon.className = "gapIcon";
+  const text = el("div", "gapText");
+  text.append(el("div", "gapTitle", level.title));
+  if (level.key === "same") {
+    text.append(el("div", "gapDetail", `The means are within 5% of each other (${roundValue(Math.abs(difference))}${unit} apart).`));
+  } else {
+    const how = percent === Infinity ? "" : ` (${Math.round(percent)}%)`;
+    const arrow = document.createElement("calcite-icon");
+    arrow.icon = higher ? "arrow-up" : "arrow-down";
+    arrow.scale = "s";
+    const line = el("div", "gapDetail");
+    line.append(arrow, ` Citizen Science / Local Monitoring averages ${roundValue(Math.abs(difference))}${unit} ${higher ? "higher" : "lower"} than the Environment Agency${how}.`);
+    text.append(line);
+  }
+  card.append(icon, text);
+  return card;
+}
+
+// Section 3: the Environment Agency's readings beside everyone else's (citizen
+// science and local monitoring), as means. Null unless both are here.
+export function comparisonContent(summary, metric) {
+  const ea = summary.readings.filter((reading) => reading.ea);
+  const local = summary.readings.filter((reading) => !reading.ea);
+  if (!ea.length || !local.length) return null;
+  const mean = (list) => list.reduce((sum, reading) => sum + reading.value, 0) / list.length;
+  const unit = metric.unit ? ` ${metric.unit}` : "";
+  const eaMean = mean(ea);
+  const localMean = mean(local);
+  const line = (list, average) => `${roundValue(average)}${unit} (from ${readings(list.length)})`;
+
+  const root = popupRoot();
+  root.append(detailsTable([
+    ["Environment Agency", line(ea, eaMean)],
+    ["Citizen Science / Local Monitoring", line(local, localMean)],
+  ]));
+  root.append(gapCard(eaMean, localMean, unit));
+  return root;
+}
+
 export const reportTitle = (metric, year) => `${metric.label}, ${year === null ? "all years" : year}`;
 
 export function popupContent(attributes, { dataset, mapping, metric, conventions }) {

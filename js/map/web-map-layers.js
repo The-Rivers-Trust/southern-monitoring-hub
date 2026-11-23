@@ -126,10 +126,18 @@ export async function buildLayerList(listEl, mapEl, { isListed, riverNetwork, ri
   const topLevel = mapEl.map.layers.toArray().reverse();
   for (const entry of topLevel) {
     const members = entry.type === "group" ? entry.layers.toArray().reverse() : [entry];
-    const element = document.createElement("calcite-list-item-group");
+    // Each group is its own section: a collapsible block, open to begin with.
+    const element = document.createElement("calcite-block");
     element.heading = entry.type === "group" ? entry.title : "Other layers";
+    element.collapsible = true;
+    element.expanded = true;
+    const list = document.createElement("calcite-list");
+    list.selectionMode = "none";
+    list.scale = "s";
+    list.label = element.heading;
+    element.append(list);
     const group = { element, rows: [], title: entry.type === "group" ? entry.title : "" };
-    members.filter((layer) => layer.type !== "group" && layer !== riverFlow).forEach((layer) => addLayerRow(layer, element, group));
+    members.filter((layer) => layer.type !== "group" && layer !== riverFlow).forEach((layer) => addLayerRow(layer, list, group));
     if (group.rows.length) {
       groups.push(group);
       listEl.append(element);

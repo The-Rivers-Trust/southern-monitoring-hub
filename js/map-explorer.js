@@ -22,7 +22,7 @@ import { areaExtent } from "./map/extents.js";
 import { setupToolPanels } from "./map/tool-panels.js";
 import { buildLayerList } from "./map/web-map-layers.js";
 import { initBackgroundHover } from "./map/background-hover.js";
-import { stylePartnershipLabels } from "./map/partnership-labels.js";
+import { styleBoundaryLabels } from "./map/boundary-labels.js";
 import { styleStormOverflows } from "./map/storm-overflows.js";
 import { attachFlow, riverRenderer, setFlowArea } from "./map/river-network.js";
 import { RIVER_NETWORK } from "./config.js";
@@ -224,7 +224,7 @@ export async function initMapExplorer(element, listElement, clipArea) {
   // and the web map's layers load as they're needed.
   const wfdLayer = mapEl.map.allLayers.find((layer) => /WFD_River_Water_Body_Catchments/.test(layer.url ?? "")) ?? null;
   // The storm overflow layers get the NRS and AQuA symbols and pop-ups.
-  stylePartnershipLabels(mapEl.map);
+  styleBoundaryLabels(mapEl.map);
   initBackgroundHover(mapEl);
   const storm = styleStormOverflows(mapEl.map);
   layerList = await buildLayerList(layerListEl, mapEl, { isListed, riverNetwork, riverFlow, wfdLayer, storm });

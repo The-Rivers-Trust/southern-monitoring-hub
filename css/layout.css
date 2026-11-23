@@ -233,3 +233,10 @@ html[data-theme="light"] { --series-blue: #2a78d6; --series-orange: #eb6834; }
   z-index: 3;
 }
 .mapHoverTip[hidden] { display: none; }
+
+/* The map layers panel: one bordered section per group. */
+.layerSections { display: flex; flex-direction: column; gap: var(--space-2); }
+.layerSections calcite-block { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.layerSections calcite-block[expanded] { border-color: var(--text-secondary); }
+/* The note above the layers is only used for load errors. */
+#webMapNote:empty { display: none; }

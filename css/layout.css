@@ -78,6 +78,43 @@ calcite-navigation-logo { --calcite-navigation-logo-thumbnail-width: auto; }
    neither loses its edge. */
 .headerFilter { flex: 0 1 240px; max-width: 45vw; min-width: 110px; }
 
+/* The feedback form (js/ui/feedback.js) fills its dialog and scrolls inside it. */
+#feedbackDialog {
+  --calcite-dialog-size-x: min(640px, 96vw);
+  --calcite-dialog-size-y: 90vh;
+  --calcite-dialog-content-space: 0;
+}
+
+.feedbackBody {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Shown over the form while it loads (js/ui/feedback.js). */
+.feedbackLoader {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+}
+
+.feedbackForm {
+  height: 100%;
+}
+
+/* Hidden until it has the hub's colours (js/ui/feedback.js). */
+.feedbackForm.isLoading {
+  visibility: hidden;
+}
+
+.feedbackBody iframe {
+  display: block;
+  width: 100%;
+  height: 100% !important; /* the Survey123 API sets its own height */
+  border: 0;
+}
+
 /* On a phone the controls matter more than the title. */
 @media (max-width: 600px) {
   calcite-navigation-logo { display: none; }

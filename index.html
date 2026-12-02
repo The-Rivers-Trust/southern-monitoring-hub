@@ -38,7 +38,8 @@
       <div slot="content-end" class="headerActions">
         <calcite-select id="partnershipSelect" class="headerFilter" label="Catchment partnership" scale="s"></calcite-select>
         <calcite-select id="waterbodySelect" class="headerFilter" label="Waterbody" scale="s" disabled></calcite-select>
-        <calcite-action id="tourButton" icon="question" text="Take a tour" title="Take a tour of the hub"></calcite-action>
+        <calcite-action id="feedbackButton" icon="speech-bubble" text="Give feedback" title="Give feedback or report a problem"></calcite-action>
+        <calcite-action id="tourButton"icon="question" text="Take a tour" title="Take a tour of the hub"></calcite-action>
         <calcite-action id="themeToggle" icon="brightness" text="Switch theme" title="Switch between dark and light"></calcite-action>
       </div>
     </calcite-navigation>
@@ -203,6 +204,13 @@
 
     <calcite-dialog id="scorecardGuide" heading="Scorecard data and threshold guide" description="What feeds each measure, how it's counted and rated, and the data it needs" modal>
       <div class="guide" id="scorecardGuideBody"></div>
+    </calcite-dialog>
+
+    <!-- The feedback form (js/ui/feedback.js). -->
+    <calcite-dialog id="feedbackDialog" heading="Give feedback" description="Tell us about a problem or suggest an improvement" modal outside-close-disabled>
+      <div class="feedbackBody">
+        <calcite-loader class="feedbackLoader" label="Loading the feedback form" hidden></calcite-loader>
+      </div>
     </calcite-dialog>
 
     <calcite-alert id="pdfErrorAlert" kind="danger" icon="exclamation-mark-triangle" auto-close label="PDF report failed">

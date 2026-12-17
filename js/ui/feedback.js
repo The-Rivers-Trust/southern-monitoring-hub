@@ -16,6 +16,10 @@
 // fresh one the same way, so there's always a blank form after sending.
 // Opened before one is ready, the dialog shows a spinner until it is. If
 // the API can't load, the plain form is embedded instead.
+//
+// Survey123's page asks "Leave site? Changes you made may not be saved"
+// on the way out, even for a form nobody has touched. The form is
+// sandboxed without allow-modals, which stops it asking.
 // =====================================================================
 
 import { onThemeChange } from "../theme.js";
@@ -27,6 +31,8 @@ const APP_ID = "Southern Monitoring Hub";
 const CONTAINER_ID = "feedbackForm";
 // How long after start-up (or after closing) to wait for a quiet moment.
 const PRELOAD_DELAY_MS = 3000;
+// Everything the form needs, but not allow-modals - see above.
+const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads";
 
 // Spaces as %20: Survey123 would keep a "+" as it is.
 const formLink = `${FORM_URL}?field:app_id=${encodeURIComponent(APP_ID)}`;
@@ -78,10 +84,21 @@ function showLoader(show) {
 function embedPlain() {
   const frame = document.createElement("iframe");
   frame.title = "Feedback form";
+  frame.setAttribute("sandbox", SANDBOX);
   frame.src = formLink;
   body.querySelector(`#${CONTAINER_ID}`)?.remove();
   body.append(frame);
   showLoader(false);
+}
+
+// Sandboxes the iframe the API is about to add to the container. A sandbox
+// only counts if it's set before the iframe starts loading, and the API
+// has no option for it, so it's set as the iframe is being added.
+function sandboxIframe(container) {
+  container.appendChild = (node) => {
+    if (node instanceof HTMLIFrameElement) node.setAttribute("sandbox", SANDBOX);
+    return Node.prototype.appendChild.call(container, node);
+  };
 }
 
 // Builds a form in the dialog (open or not). It stays hidden, with the
@@ -99,6 +116,7 @@ async function buildForm() {
   }
   if (!container.isConnected) return; // closed and cleared meanwhile
 
+  sandboxIframe(container);
   const instance = new window.Survey123WebForm({
     container: CONTAINER_ID,
     itemId: ITEM_ID,

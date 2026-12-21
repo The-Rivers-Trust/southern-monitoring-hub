@@ -47,6 +47,10 @@
     <!-- Each tab title's data-view pairs with a <section data-view> below.
          The classification explorer only starts the first time it's opened. -->
     <div class="appFrame">
+      <!-- Shown only on the development site (js/environment.js). -->
+      <div class="devBanner" id="devBanner" role="note" hidden>
+        <strong>Development version</strong> &ndash; for testing only. Features and data may be incomplete.
+      </div>
       <calcite-tab-nav class="viewTabs" id="viewTabs" scale="s">
         <calcite-tab-title data-view="map" selected>Map Explorer</calcite-tab-title>
         <calcite-tab-title data-view="monitoring">Determinand explorer</calcite-tab-title>

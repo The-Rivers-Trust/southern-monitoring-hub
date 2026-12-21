@@ -24,6 +24,7 @@ import { initInfoPanel } from "./map/info-panel.js";
 import { initMapExplorer, setMapExplorerPartnership } from "./map-explorer.js";
 import { el } from "./dom.js";
 import { initFeedback } from "./ui/feedback.js";
+import { IS_DEVELOPMENT } from "./environment.js";
 import { initTour, offerTour } from "./tour.js";
 
 const BASEMAP = { dark: "dark-gray-vector", light: "gray-vector" };
@@ -400,6 +401,7 @@ async function start() {
   const applyLogo = (theme) => { logo.thumbnail = `assets/rivers-trust-logo-${theme}.png`; };
   applyLogo(getTheme());
   onThemeChange(applyLogo);
+  document.getElementById("devBanner").hidden = !IS_DEVELOPMENT;
   // Set up before any data loads, so problems can still be reported if it fails.
   initFeedback(document.getElementById("feedbackButton"), document.getElementById("feedbackDialog"));
   catalog = await loadCatalog();

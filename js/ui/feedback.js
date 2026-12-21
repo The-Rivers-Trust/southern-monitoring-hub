@@ -22,12 +22,14 @@
 // sandboxed without allow-modals, which stops it asking.
 // =====================================================================
 
+import { IS_DEVELOPMENT } from "../environment.js";
 import { onThemeChange } from "../theme.js";
 
 const ITEM_ID = "c2bef7836c3942b8a2a0186eed912ea3";
 const FORM_URL = `https://survey123.arcgis.com/share/${ITEM_ID}`;
 const API_URL = "https://survey123.arcgis.com/api/jsapi/";
-const APP_ID = "Southern Monitoring Hub";
+// Test feedback from the development site is named apart, to filter out.
+const APP_ID = IS_DEVELOPMENT ? "Southern Monitoring Hub (development)" : "Southern Monitoring Hub";
 const CONTAINER_ID = "feedbackForm";
 // How long after start-up (or after closing) to wait for a quiet moment.
 const PRELOAD_DELAY_MS = 3000;
